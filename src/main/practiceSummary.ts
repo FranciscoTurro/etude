@@ -6,17 +6,13 @@ import { formatDuration } from '../shared/exercise'
 import { SONG_PLAYING_ID } from '../shared/session'
 import type { Day, Slot, SlotExercise } from '../shared/day'
 import type { LogStatus } from '../shared/session'
+import { addDays, toLocalDate, parseLocalDate } from '../shared/dates'
 
 /** How far back "recent" goes, in days (today included). */
 const WINDOW_DAYS = 28
 
-const pad = (n: number): string => String(n).padStart(2, '0')
-const toLocalDate = (d: Date): string =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const shortDate = (date: string): string => {
-  const [y, m, d] = date.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-}
+const shortDate = (date: string): string =>
+  parseLocalDate(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const minutes = (seconds: number): string => `${Math.round(seconds / 60)} min`
 /** Markdown table cells can't hold pipes or newlines. */
 const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\s*\r?\n\s*/g, ' ')
@@ -130,9 +126,8 @@ function recentSection(
   now: Date
 ): string[] {
   const db = getDb()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const from = new Date(today)
-  from.setDate(from.getDate() - (WINDOW_DAYS - 1))
+  const today = addDays(now, 0)
+  const from = addDays(today, -(WINDOW_DAYS - 1))
   const fromDate = toLocalDate(from)
   const todayDate = toLocalDate(today)
 
@@ -174,7 +169,7 @@ function recentSection(
   const practicedDates = new Set(logs.filter((l) => l.status === 'completed').map((l) => l.date))
   const dayOn = new Map(week.map((w) => [w.weekday, w.dayId]))
   let scheduled = 0
-  for (const d = new Date(from); d <= today; d.setDate(d.getDate() + 1)) {
+  for (let d = from; d <= today; d = addDays(d, 1)) {
     const date = toLocalDate(d)
     if (dayOn.get(weekdayOf(d)) == null) continue
     if (date === todayDate && !practicedDates.has(date)) continue

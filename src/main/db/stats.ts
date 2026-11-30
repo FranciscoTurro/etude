@@ -4,6 +4,7 @@ import { type BpmGain, type ExerciseStat, type PeriodTotals, type Stats } from '
 import type { ExerciseKind } from '../../shared/exercise'
 import { SONG_PLAYING_ID, SONG_PLAYING_NAME, type LogStatus } from '../../shared/session'
 import { SETTING } from '../../shared/settings'
+import { addDays, parseLocalDate, toLocalDate } from '../../shared/dates'
 
 interface SessionRow {
   id: number
@@ -23,16 +24,6 @@ interface LogRow {
   /** null for songs played without timing (e.g. imported history) */
   seconds_allocated: number | null
 }
-
-const pad = (n: number): string => String(n).padStart(2, '0')
-const toLocalDate = (d: Date): string =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const parseLocalDate = (s: string): Date => {
-  const [y, m, d] = s.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
-const addDays = (d: Date, n: number): Date =>
-  new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 
 /** Everything for the Stats tab. The data is one person's practice log, so it's computed in JS. */
 export function getStats(now = new Date()): Stats {

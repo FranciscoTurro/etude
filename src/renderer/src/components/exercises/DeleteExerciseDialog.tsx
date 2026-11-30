@@ -23,7 +23,11 @@ function listNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
-export function DeleteExerciseDialog({ exercise, onOpenChange, onDeleted }: Props): React.JSX.Element {
+export function DeleteExerciseDialog({
+  exercise,
+  onOpenChange,
+  onDeleted
+}: Props): React.JSX.Element {
   const [days, setDays] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)

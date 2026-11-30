@@ -32,6 +32,7 @@ It logs every session, so you can also see whether the tempos are going up. Ever
 - **Alternatives.** Put several exercises in one slot and it comes up with the one you've done least recently.
 - **Song slots.** A song slot rotates through every song you have, so new ones join automatically. You can also search for a specific one.
 - **Week.** Assign a day to each weekday and the right routine is waiting when you open the app.
+- **Not in use.** Exercises that aren't on any day in your week get tagged, so you can spot what's fallen out of the routine.
 
 ![The library, with the week schedule and practice days](docs/screenshots/library.png)
 
@@ -44,10 +45,11 @@ It logs every session, so you can also see whether the tempos are going up. Ever
 
 ### Track
 
-- **Progress.** A BPM chart for each exercise and song, next to a calendar of what you played each day.
+- **Progress.** A BPM chart for each exercise and song, listed by most played or A–Z.
+- **Day.** Pick any day you practiced and see the whole session: each exercise in order, its tempo and how it compares with last time, how long it took, and where the time went.
 - **Stats.** Totals by week, month and year, streaks, an activity heatmap, your biggest BPM gains and the exercises you keep skipping.
 
-![The BPM progress chart for one exercise, with the session calendar](docs/screenshots/progress.png)
+![The BPM progress chart for one exercise](docs/screenshots/progress.png)
 
 <details>
 <summary>The full stats page</summary>
@@ -57,6 +59,10 @@ It logs every session, so you can also see whether the tempos are going up. Ever
 </details>
 
 <sub>The data in these screenshots is made up.</sub>
+
+### Talk it over with an AI
+
+Settings has a **practice summary**: your week, plus how the last four weeks went (days practiced, tempo trends, what you skip), as a short Markdown text. Copy it or download it as a `.md`, paste it into any AI chat and ask for suggestions.
 
 ## Building it
 

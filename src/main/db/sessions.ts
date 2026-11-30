@@ -1,10 +1,6 @@
 import { getDb } from './index'
 import type { ExerciseLogInput } from '../../shared/session'
-
-function localDate(d = new Date()): string {
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+import { toLocalDate } from '../../shared/dates'
 
 /** Starts a practice run for a day; the day's name is copied so history survives renames/deletes. */
 export function startSession(dayId: number): number {
@@ -14,7 +10,7 @@ export function startSession(dayId: number): number {
   if (!day) throw new Error(`Day ${dayId} not found`)
   const { lastInsertRowid } = db
     .prepare('INSERT INTO PracticeSession (date, day_id, day_name) VALUES (?, ?, ?)')
-    .run(localDate(), dayId, day.name)
+    .run(toLocalDate(), dayId, day.name)
   return Number(lastInsertRowid)
 }
 

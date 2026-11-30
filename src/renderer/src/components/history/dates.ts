@@ -1,14 +1,6 @@
-/** 'YYYY-MM-DD' (a local date) -> Date at local midnight. `new Date(str)` would treat it as UTC. */
-export function parseLocalDate(date: string): Date {
-  const [y, m, d] = date.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
+import { parseLocalDate } from '../../../../shared/dates'
 
-/** Date -> its local 'YYYY-MM-DD' (the format PracticeSession.date uses). */
-export function toLocalDate(d: Date): string {
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+export { parseLocalDate, toLocalDate } from '../../../../shared/dates'
 
 export function formatShortDate(d: Date): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
