@@ -33,6 +33,8 @@ export interface GraphableExercise {
   kind: ExerciseKind
   deleted: boolean
   lastPracticed: string
+  /** Completed logs, ever */
+  timesPlayed: number
 }
 
 /** One point per local date, from completed logs only. */

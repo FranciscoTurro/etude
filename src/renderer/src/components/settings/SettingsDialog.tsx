@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DownloadIcon, FileTextIcon, MoonIcon, UploadIcon } from 'lucide-react'
+import { DownloadIcon, MoonIcon, SparklesIcon, UploadIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   AlertDialog,
@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { errorText } from '@/lib/errors'
+import { SummaryDialog } from './SummaryDialog'
 
 interface Props {
   open: boolean
@@ -34,6 +35,7 @@ export function SettingsDialog({ open, onOpenChange }: Props): React.JSX.Element
   }, [])
 
   const [confirmImport, setConfirmImport] = useState(false)
+  const [summaryOpen, setSummaryOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -46,19 +48,6 @@ export function SettingsDialog({ open, onOpenChange }: Props): React.JSX.Element
     setStatus(null)
     try {
       const path = await window.api.data.export()
-      if (path) setStatus({ ok: true, text: `Saved to ${path}` })
-    } catch (err) {
-      setStatus({ ok: false, text: errorText(err) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function exportText(): Promise<void> {
-    setBusy(true)
-    setStatus(null)
-    try {
-      const path = await window.api.data.exportText()
       if (path) setStatus({ ok: true, text: `Saved to ${path}` })
     } catch (err) {
       setStatus({ ok: false, text: errorText(err) })
@@ -118,20 +107,6 @@ export function SettingsDialog({ open, onOpenChange }: Props): React.JSX.Element
               <UploadIcon /> Import
             </Button>
           </div>
-        </div>
-
-        <div className="flex flex-col gap-2 border-t pt-3">
-          <div className="flex flex-col">
-            <span className="text-sm font-medium">Routine as text</span>
-            <span className="text-xs text-muted-foreground">
-              A .txt with each day of the week, its exercises, their observations and time.
-            </span>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={busy} onClick={exportText}>
-              <FileTextIcon /> Export .txt
-            </Button>
-          </div>
           {status && (
             <p
               className={
@@ -142,7 +117,24 @@ export function SettingsDialog({ open, onOpenChange }: Props): React.JSX.Element
             </p>
           )}
         </div>
+
+        <div className="flex flex-col gap-2 border-t pt-3">
+          <div className="flex flex-col">
+            <span className="text-sm font-medium">Practice summary for AI</span>
+            <span className="text-xs text-muted-foreground">
+              Your week and how the last 4 weeks went, in Markdown. Paste it into an AI chat and ask
+              for suggestions.
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setSummaryOpen(true)}>
+              <SparklesIcon /> Show summary
+            </Button>
+          </div>
+        </div>
       </DialogContent>
+
+      <SummaryDialog open={summaryOpen} onOpenChange={setSummaryOpen} />
 
       <AlertDialog open={confirmImport} onOpenChange={setConfirmImport}>
         <AlertDialogContent>

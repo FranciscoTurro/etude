@@ -59,8 +59,10 @@ const api = {
   data: {
     /** Saves a full backup. Resolves to its path, or null if cancelled. */
     export: (): Promise<string | null> => ipcRenderer.invoke('data:export'),
-    /** Saves the week's routine as a .txt. Resolves to its path, or null if cancelled. */
-    exportText: (): Promise<string | null> => ipcRenderer.invoke('data:exportText'),
+    /** The week and the last four weeks as Markdown, for pasting into an AI chat. */
+    summary: (): Promise<string> => ipcRenderer.invoke('data:summary'),
+    /** Saves that summary as a .md. Resolves to its path, or null if cancelled. */
+    saveSummary: (): Promise<string | null> => ipcRenderer.invoke('data:saveSummary'),
     /** Replaces all data with a backup. Resolves to false if cancelled. */
     import: (): Promise<boolean> => ipcRenderer.invoke('data:import')
   }

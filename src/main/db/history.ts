@@ -84,7 +84,9 @@ export function listGraphableExercises(): GraphableExercise[] {
          WHERE status = 'completed' AND bpm IS NOT NULL
        )
        SELECT r.exercise_id, COALESCE(e.name, r.exercise_name) AS name,
-              COALESCE(e.kind, 'exercise') AS kind, e.id IS NULL AS deleted, r.logged_at
+              COALESCE(e.kind, 'exercise') AS kind, e.id IS NULL AS deleted, r.logged_at,
+              (SELECT COUNT(*) FROM ExerciseLog c
+               WHERE c.exercise_id = r.exercise_id AND c.status = 'completed') AS times_played
        FROM ranked r LEFT JOIN Exercise e ON e.id = r.exercise_id
        WHERE r.rn = 1
        ORDER BY r.logged_at DESC`
@@ -95,13 +97,15 @@ export function listGraphableExercises(): GraphableExercise[] {
     kind: ExerciseKind
     deleted: number
     logged_at: string
+    times_played: number
   }[]
   return rows.map((r) => ({
     exerciseId: r.exercise_id,
     name: r.name,
     kind: r.kind,
     deleted: r.deleted === 1,
-    lastPracticed: r.logged_at
+    lastPracticed: r.logged_at,
+    timesPlayed: r.times_played
   }))
 }
 

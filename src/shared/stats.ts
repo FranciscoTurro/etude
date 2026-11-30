@@ -68,6 +68,7 @@ export interface Stats {
   topDays: { name: string; sessions: number }[]
 
   topExercises: ExerciseStat[]
+  /** Song slot skips appear as one 'Song playing' entry (SONG_PLAYING_ID), counted against every song played */
   mostSkipped: ExerciseStat[]
   bpmGains: BpmGain[]
 }

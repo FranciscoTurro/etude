@@ -6,7 +6,7 @@ import { WEEKDAY_LABELS } from '../../../../shared/week'
 import { formatLongDate, parseLocalDate, toLocalDate } from './dates'
 
 /** '2h 05m', '45m', '0m' */
-function formatHours(seconds: number): string {
+export function formatHours(seconds: number): string {
   const totalMin = Math.round(seconds / 60)
   const h = Math.floor(totalMin / 60)
   const m = totalMin % 60
@@ -199,7 +199,9 @@ function headline(s: Stats): string {
     `You practiced on ${plural(s.month.daysPracticed, 'day')} this month and ${plural(s.year.daysPracticed, 'day')} this year`
   ]
   if (s.currentStreak > 1) parts.push(`and you're on a ${s.currentStreak}-day streak`)
-  const counting = s.recordsSince ? ` Counting practice since ${formatLongDate(s.recordsSince)}.` : ''
+  const counting = s.recordsSince
+    ? ` Counting practice since ${formatLongDate(s.recordsSince)}.`
+    : ''
   return parts.join(', ') + '.' + counting
 }
 

@@ -48,7 +48,9 @@ interface Props {
 }
 
 export function DaysPanel({ tabs, days, week, exercises, onChanged }: Props): React.JSX.Element {
-  const [gridRef, { cols, rows }] = useGridFit<HTMLUListElement>(280, 360)
+  // Always two rows, each half the height; as many columns as fit the width.
+  const rows = 2
+  const [gridRef, { cols }] = useGridFit<HTMLUListElement>(280, 1)
   const { shown, page, pages, setPage } = usePages(days ?? [], cols * rows)
   // Every card is sized for the longest day (across all pages), so they all match.
   const maxSlots = Math.max(1, ...(days ?? []).map((d) => d.slots.length))
@@ -107,8 +109,7 @@ export function DaysPanel({ tabs, days, week, exercises, onChanged }: Props): Re
       <ul
         ref={gridRef}
         className={cn('grid min-h-0 flex-1', days?.length === 0 && 'hidden')}
-        // Only as many rows as this page uses, so a single row of days gets the full height.
-        style={gridStyle(cols, Math.max(1, Math.ceil(shown.length / cols)))}
+        style={gridStyle(cols, rows)}
       >
         {shown.map((day) => (
           <DayCard

@@ -6,8 +6,8 @@ import { Segmented } from '@/components/common/Segmented'
 import { BpmChart } from './BpmChart'
 import { parseLocalDate } from './dates'
 import { ExerciseList } from './ExerciseList'
-import { SessionsPane } from './SessionsPane'
 import { StatsView } from './StatsView'
+import { DayView } from './DayView'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const RANGES = [
@@ -26,11 +26,12 @@ interface Props {
 const VIEWS = [
   { key: 'progress', label: 'Progress' },
   { key: 'songs', label: 'Songs' },
+  { key: 'day', label: 'Day' },
   { key: 'stats', label: 'Stats' }
 ] as const
 type View = (typeof VIEWS)[number]['key']
 
-/** Progress (per-exercise graph + sessions), Songs (the same, for songs) or Stats (totals, streaks, records). */
+/** Progress (per-exercise graph + sessions), Songs (the same, for songs), Day (one practice day in detail) or Stats. */
 export function HistoryScreen({ visible }: Props): React.JSX.Element {
   const [view, setView] = useState<View>('progress')
   return (
@@ -50,6 +51,9 @@ export function HistoryScreen({ visible }: Props): React.JSX.Element {
       <div className={cn('min-h-0 flex-1', view !== 'songs' && 'hidden')}>
         <ProgressView kind="song" visible={visible && view === 'songs'} />
       </div>
+      <div className={cn('min-h-0 flex-1', view !== 'day' && 'hidden')}>
+        <DayView visible={visible && view === 'day'} />
+      </div>
       <div className={cn('min-h-0 flex-1 overflow-y-auto', view !== 'stats' && 'hidden')}>
         <StatsView visible={visible && view === 'stats'} />
       </div>
@@ -57,7 +61,7 @@ export function HistoryScreen({ visible }: Props): React.JSX.Element {
   )
 }
 
-/** Three columns: exercise (or song) picker | BPM progress chart | session calendar + day log. */
+/** Two columns: exercise (or song) picker | BPM progress chart. */
 function ProgressView({ visible, kind }: Props & { kind: ExerciseKind }): React.JSX.Element {
   const [exercises, setExercises] = useState<GraphableExercise[] | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -76,7 +80,7 @@ function ProgressView({ visible, kind }: Props & { kind: ExerciseKind }): React.
     null
 
   return (
-    <div className="grid h-full grid-cols-[14rem_minmax(0,1fr)_21rem] divide-x xl:grid-cols-[17rem_minmax(0,1fr)_25rem]">
+    <div className="grid h-full grid-cols-[14rem_minmax(0,1fr)] divide-x xl:grid-cols-[17rem_minmax(0,1fr)]">
       <section className="flex min-h-0 min-w-0 flex-col gap-4 p-6">
         <h2 className="font-heading text-xl font-semibold tracking-tight">
           {song ? 'Songs' : 'Exercises'}
@@ -101,7 +105,6 @@ function ProgressView({ visible, kind }: Props & { kind: ExerciseKind }): React.
         empty={exercises?.length === 0}
         noun={song ? 'a song' : 'an exercise'}
       />
-      <SessionsPane visible={visible} />
     </div>
   )
 }

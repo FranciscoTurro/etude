@@ -34,14 +34,17 @@ export function LibraryScreen({ exercises, days, week, onChanged }: Props): Reac
         : [null, null],
     [exercises]
   )
+  // In use = on a day that the week schedule actually assigns to a weekday.
   // Song slots list every song as an alternative, so this covers songs too.
-  const scheduledIds = useMemo(
-    () =>
+  const scheduledIds = useMemo(() => {
+    if (!days || !week) return null
+    const onCalendar = new Set(week.map((w) => w.dayId))
+    return new Set(
       days
-        ? new Set(days.flatMap((d) => d.slots.flatMap((s) => s.exercises.map((e) => e.id))))
-        : null,
-    [days]
-  )
+        .filter((d) => onCalendar.has(d.id))
+        .flatMap((d) => d.slots.flatMap((s) => s.exercises.map((e) => e.id)))
+    )
+  }, [days, week])
 
   const tabs = (
     <Segmented label="Library section" options={SECTIONS} value={section} onChange={setSection} />

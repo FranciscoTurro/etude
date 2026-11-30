@@ -1,7 +1,8 @@
 import { getDb } from './index'
 import { WEEKDAYS, weekdayOf } from '../../shared/week'
-import type { BpmGain, ExerciseStat, PeriodTotals, Stats } from '../../shared/stats'
-import type { LogStatus } from '../../shared/session'
+import { type BpmGain, type ExerciseStat, type PeriodTotals, type Stats } from '../../shared/stats'
+import type { ExerciseKind } from '../../shared/exercise'
+import { SONG_PLAYING_ID, SONG_PLAYING_NAME, type LogStatus } from '../../shared/session'
 import { SETTING } from '../../shared/settings'
 
 interface SessionRow {
@@ -57,11 +58,13 @@ export function getStats(now = new Date()): Stats {
        ORDER BY l.logged_at, l.id`
     )
     .all(since ?? '') as LogRow[]
-  const liveNames = new Map(
-    (db.prepare('SELECT id, name FROM Exercise').all() as { id: number; name: string }[]).map(
-      (e) => [e.id, e.name]
-    )
-  )
+  const live = db.prepare('SELECT id, name, kind FROM Exercise').all() as {
+    id: number
+    name: string
+    kind: ExerciseKind
+  }[]
+  const liveNames = new Map(live.map((e) => [e.id, e.name]))
+  const songIds = new Set(live.filter((e) => e.kind === 'song').map((e) => e.id))
 
   // ---- periods ([from, to) as local dates) ----
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -176,8 +179,9 @@ export function getStats(now = new Date()): Stats {
   const perExercise = new Map<number, ExerciseStat>()
   const gains = new Map<number, BpmGain>()
   for (const l of logs) {
-    const name = liveNames.get(l.exercise_id) ?? l.exercise_name // logs are oldest first: last wins
-    const deleted = !liveNames.has(l.exercise_id)
+    const songSlot = l.exercise_id === SONG_PLAYING_ID
+    const name = songSlot ? SONG_PLAYING_NAME : (liveNames.get(l.exercise_id) ?? l.exercise_name) // logs are oldest first: last wins
+    const deleted = !songSlot && !liveNames.has(l.exercise_id)
     const e = perExercise.get(l.exercise_id) ?? {
       exerciseId: l.exercise_id,
       name,
@@ -216,6 +220,17 @@ export function getStats(now = new Date()): Stats {
   }
   const exercises = [...perExercise.values()]
 
+  // Song slot skips are logged as "Song playing"; its skip rate is against every song played.
+  const songs = exercises.filter((e) => songIds.has(e.exerciseId))
+  const songPlaying: ExerciseStat = {
+    exerciseId: SONG_PLAYING_ID,
+    name: SONG_PLAYING_NAME,
+    deleted: false,
+    completed: songs.reduce((n, e) => n + e.completed, 0),
+    skipped: perExercise.get(SONG_PLAYING_ID)?.skipped ?? 0,
+    practiceSeconds: songs.reduce((n, e) => n + e.practiceSeconds, 0)
+  }
+
   return {
     today: toLocalDate(today),
     week: totals(weekStart, tomorrow),
@@ -240,7 +255,10 @@ export function getStats(now = new Date()): Stats {
       .filter((e) => e.completed > 0)
       .sort((a, b) => b.practiceSeconds - a.practiceSeconds || b.completed - a.completed)
       .slice(0, 5),
-    mostSkipped: exercises
+    mostSkipped: [
+      ...exercises.filter((e) => !songIds.has(e.exerciseId) && e.exerciseId !== SONG_PLAYING_ID),
+      songPlaying
+    ]
       .filter((e) => e.skipped > 0)
       .sort((a, b) => b.skipped - a.skipped || a.completed - b.completed)
       .slice(0, 5),

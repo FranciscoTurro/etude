@@ -2,7 +2,7 @@ import { BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron'
 import { format } from 'date-fns'
 import { writeFile } from 'fs/promises'
 import { exportDb, importDb } from './db/backup'
-import { routineText } from './routineText'
+import { practiceSummary } from './practiceSummary'
 import {
   createExercise,
   daysUsingExercise,
@@ -80,16 +80,19 @@ export function registerIpc(): void {
     return filePath
   })
 
-  /** The week's routine as a .txt. Resolves to the saved path, or null if cancelled. */
-  ipcMain.handle('data:exportText', async (e) => {
+  /** The practice summary (Markdown) for pasting into an AI chat. */
+  ipcMain.handle('data:summary', () => practiceSummary())
+
+  /** Saves the practice summary as a .md. Resolves to the saved path, or null if cancelled. */
+  ipcMain.handle('data:saveSummary', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)!
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
-      title: 'Export routine as text',
-      defaultPath: `etude-routine-${format(new Date(), 'yyyy-MM-dd')}.txt`,
-      filters: [{ name: 'Text file', extensions: ['txt'] }]
+      title: 'Save practice summary',
+      defaultPath: `etude-practice-${format(new Date(), 'yyyy-MM-dd')}.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }]
     })
     if (canceled || !filePath) return null
-    await writeFile(filePath, routineText(), 'utf8')
+    await writeFile(filePath, practiceSummary(), 'utf8')
     return filePath
   })
 

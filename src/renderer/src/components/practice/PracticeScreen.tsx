@@ -38,7 +38,7 @@ import { MetronomePanel } from './MetronomePanel'
 import { SongPicker } from './SongPicker'
 import { formatDuration, formatMaybeDuration } from '../../../../shared/exercise'
 import type { Day, Slot, SlotExercise } from '../../../../shared/day'
-import type { LogStatus } from '../../../../shared/session'
+import { SONG_PLAYING_ID, SONG_PLAYING_NAME, type LogStatus } from '../../../../shared/session'
 import { WEEKDAY_LABELS, weekdayOf, type WeekScheduleEntry } from '../../../../shared/week'
 import {
   DEFAULT_METRONOME_BPM,
@@ -256,8 +256,19 @@ export function PracticeScreen({
     busy.current = true
     try {
       const r = await ensureRun()
-      // Completing logs what was played; skipping logs the slot's preselected alternative.
-      const ex = status === 'completed' ? picked : preselected(slot)
+      // Completing logs what was played; skipping logs the slot's preselected alternative,
+      // or for a Song slot "Song playing": the slot was skipped, not the song it had queued.
+      const ex =
+        status === 'completed'
+          ? picked
+          : slot.song
+            ? {
+                id: SONG_PLAYING_ID,
+                name: SONG_PLAYING_NAME,
+                bpm: null,
+                allocatedSeconds: null
+              }
+            : preselected(slot)
       const typed = Number(bpmValue)
       const bpm =
         ex.bpm === null

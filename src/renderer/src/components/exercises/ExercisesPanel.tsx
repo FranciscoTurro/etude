@@ -134,7 +134,7 @@ export function ExercisesPanel({
                   unscheduled &&
                     'bg-[color-mix(in_oklab,var(--signal)_6%,var(--card))] ring-1 ring-signal/40'
                 )}
-                title={unscheduled ? `Not on any day` : undefined}
+                title={unscheduled ? 'Not on any day in the week schedule' : undefined}
               >
                 <CardHeader>
                   <CardTitle className="flex min-w-0 items-center gap-2" title={exercise.name}>
@@ -144,7 +144,7 @@ export function ExercisesPanel({
                     <span className="truncate">{exercise.name}</span>
                     {unscheduled && (
                       <span className="shrink-0 rounded-sm bg-signal/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-signal uppercase">
-                        No day
+                        Not in use
                       </span>
                     )}
                   </CardTitle>

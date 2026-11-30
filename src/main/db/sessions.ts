@@ -10,8 +10,7 @@ function localDate(d = new Date()): string {
 export function startSession(dayId: number): number {
   const db = getDb()
   const day = db.prepare('SELECT name FROM Day WHERE id = ?').get(dayId) as
-    | { name: string }
-    | undefined
+    { name: string } | undefined
   if (!day) throw new Error(`Day ${dayId} not found`)
   const { lastInsertRowid } = db
     .prepare('INSERT INTO PracticeSession (date, day_id, day_name) VALUES (?, ?, ?)')

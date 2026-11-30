@@ -83,9 +83,9 @@ function validate(db: Database.Database): void {
   }
 
   const tables = new Set(
-    (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
-      (r) => r.name
-    )
+    (
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]
+    ).map((r) => r.name)
   )
   if (version === 0 || REQUIRED_TABLES.some((t) => !tables.has(t))) {
     throw new Error("That file isn't an Etude backup")
