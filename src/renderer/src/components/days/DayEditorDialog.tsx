@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { GripVerticalIcon, MusicIcon, PlusIcon, XIcon } from 'lucide-react'
+import { GripVerticalIcon, MusicIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,6 +13,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { errorText } from '@/lib/errors'
+import { Segmented } from '@/components/common/Segmented'
+import { instrumentName, type Instrument } from '../../../../shared/instrument'
 import { formatDuration, type Exercise } from '../../../../shared/exercise'
 import { SONG_SLOT, validateDayInput, type Day } from '../../../../shared/day'
 import {
@@ -32,6 +34,9 @@ interface Props {
   open: boolean
   /** null = create a new day */
   day: Day | null
+  /** Create a new day starting from `day` (its slots, named "<name> - COPY") instead of editing it */
+  copy?: boolean
+  instruments: Instrument[]
   /** Plain exercises only: songs come in through a Song slot */
   exercises: Exercise[]
   onOpenChange: (open: boolean) => void
@@ -41,6 +46,8 @@ interface Props {
 export function DayEditorDialog({
   open,
   day,
+  copy = false,
+  instruments,
   exercises,
   onOpenChange,
   onSaved
@@ -49,14 +56,21 @@ export function DayEditorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl lg:max-w-5xl xl:max-w-6xl">
         <DialogHeader>
-          <DialogTitle>{day ? 'Edit day' : 'New day'}</DialogTitle>
+          <DialogTitle>{day && !copy ? 'Edit day' : 'New day'}</DialogTitle>
           <DialogDescription>
             Drag an exercise onto a slot to add it as an alternative, or between slots to give it
             its own slot.
           </DialogDescription>
         </DialogHeader>
         {open && (
-          <DayEditor key={day?.id ?? 'new'} day={day} exercises={exercises} onSaved={onSaved} />
+          <DayEditor
+            key={day ? `${copy ? 'copy' : 'edit'}-${day.id}` : 'new'}
+            day={day}
+            copy={copy}
+            instruments={instruments}
+            exercises={exercises}
+            onSaved={onSaved}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -69,16 +83,24 @@ type Drag =
   | { kind: 'song' }
   | { kind: 'slot'; slotKey: string }
 
+const ALL = 'all'
+
 function DayEditor({
   day,
+  copy,
+  instruments,
   exercises,
   onSaved
 }: {
   day: Day | null
+  copy: boolean
+  instruments: Instrument[]
   exercises: Exercise[]
   onSaved: () => void
 }): React.JSX.Element {
-  const [name, setName] = useState(day?.name ?? '')
+  /** The day being changed; a copy saves as a new one. */
+  const savingId = copy ? undefined : day?.id
+  const [name, setName] = useState(day ? (copy ? `${day.name} - COPY` : day.name) : '')
   const [slots, setSlots] = useState<DraftSlot[]>(
     () =>
       day?.slots.map((s) =>
@@ -95,6 +117,16 @@ function DayEditor({
   const [dragging, setDragging] = useState<Drag | null>(null)
   const [over, setOver] = useState<string | null>(null) // drop target id, for highlighting
   const drag = useRef<Drag | null>(null)
+  // Filters the exercise list; also which songs a new Song slot rotates through.
+  const [instrument, setInstrument] = useState<string>(ALL)
+  const filterId = instrument === ALL ? null : Number(instrument)
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const shownExercises = exercises.filter(
+    (e) =>
+      (filterId === null || e.instrumentId === filterId) &&
+      (!q || e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q))
+  )
 
   const byId = useMemo(() => new Map(exercises.map((e) => [e.id, e])), [exercises])
   const totalSeconds = slots.reduce((sum, s) => {
@@ -155,13 +187,16 @@ function DayEditor({
 
   async function save(e: React.FormEvent): Promise<void> {
     e.preventDefault()
-    const input = { name, slots: slots.map((s) => (s.song ? SONG_SLOT : s.exerciseIds)) }
+    const input = {
+      name,
+      slots: slots.map((s) => (s.song ? SONG_SLOT : s.exerciseIds))
+    }
     const invalid = validateDayInput(input)
     if (invalid) return setError(invalid)
     setSaving(true)
     setError(null)
     try {
-      await window.api.days.save(day?.id, input)
+      await window.api.days.save(savingId, input)
       onSaved()
     } catch (err) {
       setError(errorText(err))
@@ -186,13 +221,48 @@ function DayEditor({
       <div className="grid min-h-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4">
         {/* Library */}
         <div className="flex min-h-0 flex-col gap-2">
-          <Label>Exercises</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label>Exercises</Label>
+            <Segmented
+              kind="toggle"
+              size="sm"
+              label="Instrument"
+              options={[
+                { value: ALL, label: 'All' },
+                ...instruments.map((i) => ({ value: String(i.id), label: i.name }))
+              ]}
+              value={instrument}
+              onChange={setInstrument}
+            />
+          </div>
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  // Enter adds the top match instead of submitting the form.
+                  e.preventDefault()
+                  const top = shownExercises[0]
+                  if (q && top) setSlots((s) => insertSlot(s, s.length, top.id))
+                } else if (e.key === 'Escape' && query) {
+                  e.stopPropagation() // clear the search, don't close the dialog
+                  setQuery('')
+                }
+              }}
+              placeholder="Search exercises… (Enter adds the first)"
+              aria-label="Search exercises"
+              className="pl-8"
+            />
+          </div>
           <ul className="flex max-h-[60vh] flex-col gap-0.5 overflow-y-auto rounded-2xl bg-background p-2">
             <li
               draggable
               onDragStart={(e) => startDrag(e, { kind: 'song' })}
               onDragEnd={endDrag}
-              title="Rotates through every song in the Songs tab, least recently played first"
+              title="Rotates through every song in the Songs tab, least recently played first. You pick the instrument when it comes up."
               className="group flex cursor-grab items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-card active:cursor-grabbing"
             >
               <GripVerticalIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -209,7 +279,7 @@ function DayEditor({
                 <PlusIcon />
               </Button>
             </li>
-            {exercises.map((ex) => (
+            {shownExercises.map((ex) => (
               <li
                 key={ex.id}
                 draggable
@@ -219,6 +289,11 @@ function DayEditor({
               >
                 <GripVerticalIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">{ex.name}</span>
+                {filterId === null && (
+                  <span className="text-xs text-muted-foreground">
+                    {instrumentName(instruments, ex.instrumentId)}
+                  </span>
+                )}
                 <span className="font-mono text-xs text-muted-foreground">
                   {formatDuration(ex.allocatedSeconds ?? 0)}
                 </span>
@@ -233,6 +308,11 @@ function DayEditor({
                 </Button>
               </li>
             ))}
+            {shownExercises.length === 0 && (
+              <li className="px-2 py-3 text-center text-sm text-muted-foreground">
+                {q ? `No exercises match “${query.trim()}”.` : 'No exercises for this instrument.'}
+              </li>
+            )}
           </ul>
         </div>
 
@@ -245,7 +325,7 @@ function DayEditor({
               {hasSongs && ' + songs'}
             </span>
           </div>
-          <div className="flex max-h-[60vh] min-h-40 flex-col overflow-y-auto rounded-2xl bg-background p-2">
+          <div className="flex max-h-[60vh] min-h-64 flex-col overflow-y-auto rounded-2xl bg-background p-2">
             {slots.length === 0 ? (
               <div
                 {...gap(0)}
@@ -311,7 +391,8 @@ function DayEditor({
                                 </span>
                               </div>
                               <span className="text-xs text-muted-foreground">
-                                Any song: the least recently played one comes up first
+                                Any song, on either instrument: the least recently played one comes
+                                up first
                               </span>
                             </>
                           )}
@@ -340,6 +421,11 @@ function DayEditor({
                                   )}
                                 >
                                   {ex?.name ?? `#${id}`}
+                                  {ex && (
+                                    <span className="text-xs text-muted-foreground">
+                                      {instrumentName(instruments, ex.instrumentId)}
+                                    </span>
+                                  )}
                                   <span className="font-mono text-xs text-muted-foreground">
                                     {ex && formatDuration(ex.allocatedSeconds ?? 0)}
                                   </span>
@@ -363,10 +449,19 @@ function DayEditor({
                           )}
                         </div>
                       </div>
-                      <Gap active={!!dragging} over={over === `gap-${i + 1}`} {...gap(i + 1)} />
+                      {i < slots.length - 1 && (
+                        <Gap active={!!dragging} over={over === `gap-${i + 1}`} {...gap(i + 1)} />
+                      )}
                     </div>
                   )
                 })}
+                {/* After the last slot: takes up the rest of the list, so it's an easy target. */}
+                <Gap
+                  fill
+                  active={!!dragging}
+                  over={over === `gap-${slots.length}`}
+                  {...gap(slots.length)}
+                />
               </>
             )}
           </div>
@@ -377,27 +472,44 @@ function DayEditor({
 
       <DialogFooter>
         <Button type="submit" disabled={saving}>
-          {day ? 'Save changes' : 'Create day'}
+          {savingId !== undefined ? 'Save changes' : 'Create day'}
         </Button>
       </DialogFooter>
     </form>
   )
 }
 
-/** Drop zone between slots. Thin at rest, grows while something is being dragged. */
+/**
+ * Drop zone between slots: a small gap at rest that opens into a dashed box while something
+ * is being dragged. `fill` (the one after the last slot) also takes the rest of the list.
+ */
 function Gap({
   active,
   over,
+  fill = false,
   ...handlers
-}: { active: boolean; over: boolean } & React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
+}: {
+  active: boolean
+  over: boolean
+  fill?: boolean
+} & React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
   return (
-    <div {...handlers} className={cn('flex items-center transition-all', active ? 'h-6' : 'h-1.5')}>
+    <div
+      {...handlers}
+      className={cn('flex transition-all', active ? 'min-h-12 py-1' : 'min-h-3', fill && 'flex-1')}
+    >
       <div
         className={cn(
-          'h-0.5 w-full rounded-full transition-colors',
-          over ? 'bg-signal' : active ? 'bg-border' : 'bg-transparent'
+          'flex w-full items-center justify-center rounded-lg border-2 border-dashed text-xs transition-colors',
+          over
+            ? 'border-signal bg-signal/10 text-signal'
+            : active
+              ? 'border-border text-muted-foreground'
+              : 'border-transparent text-transparent'
         )}
-      />
+      >
+        {active && (over ? 'Drop here' : fill ? 'Drop at the end' : '')}
+      </div>
     </div>
   )
 }

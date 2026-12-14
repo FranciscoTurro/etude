@@ -7,6 +7,7 @@ import {
   PlayIcon,
   SkipForwardIcon,
   SquareIcon,
+  Undo2Icon,
   Volume2Icon,
   VolumeXIcon
 } from 'lucide-react'
@@ -34,30 +35,48 @@ import { useMetronome } from '@/hooks/useMetronome'
 import { playFinishChime, setClickVolume } from '@/lib/sounds'
 import { errorText } from '@/lib/errors'
 import { AudioPanel } from './AudioPanel'
+import { Segmented } from '@/components/common/Segmented'
 import { MetronomePanel } from './MetronomePanel'
 import { SongPicker } from './SongPicker'
 import { formatDuration, formatMaybeDuration } from '../../../../shared/exercise'
 import type { Day, Slot, SlotExercise } from '../../../../shared/day'
 import { SONG_PLAYING_ID, SONG_PLAYING_NAME, type LogStatus } from '../../../../shared/session'
 import { WEEKDAY_LABELS, weekdayOf, type WeekScheduleEntry } from '../../../../shared/week'
+import { instrumentName, type Instrument } from '../../../../shared/instrument'
 import {
   DEFAULT_METRONOME_BPM,
   DEFAULT_METRONOME_VOLUME,
   DEFAULT_THRESHOLD_DB,
   SETTING,
   SILENCE_HOLD_MS,
+  thresholdKey,
   type Settings
 } from '../../../../shared/settings'
 
 interface Props {
   days: Day[] | null
   week: WeekScheduleEntry[] | null
+  instruments: Instrument[]
   settings: Settings | null
   /** Whether this screen is the visible tab (the mic stays open during a session regardless). */
   visible: boolean
   onGoToLibrary: () => void
   /** Called after a session ends so the rotation (preselected alternatives) refreshes. */
   onChanged: () => void
+}
+
+/** The last Finish/Skip, kept so it can be taken back until the next exercise starts. */
+interface LastLog {
+  logId: number
+  status: LogStatus
+  name: string
+  /** The slot it was for, and how things stood there before logging */
+  index: number
+  pickedId: number
+  bpmText: string | null
+  elapsedMs: number
+  /** Logged mid-exercise (not time up): undo puts it back there, paused */
+  resume: boolean
 }
 
 /** A running practice: the day is frozen at start, so edits made meanwhile don't apply. */
@@ -76,6 +95,7 @@ const preselected = (slot: Slot): SlotExercise =>
 export function PracticeScreen({
   days,
   week,
+  instruments,
   settings,
   visible,
   onGoToLibrary,
@@ -83,8 +103,20 @@ export function PracticeScreen({
 }: Props): React.JSX.Element {
   // ---- which day ----
   const today = weekdayOf(new Date())
-  const scheduledId = week?.find((w) => w.weekday === today)?.dayId ?? null
-  const scheduledDay = days?.find((d) => d.id === scheduledId) ?? null
+  // Today's blocks, in order. The first one not practiced yet today is queued.
+  const blocks = useMemo(
+    () =>
+      (week?.find((w) => w.weekday === today)?.dayIds ?? [])
+        .map((id) => days?.find((d) => d.id === id))
+        .filter((d): d is Day => !!d),
+    [week, days, today]
+  )
+  const [doneToday, setDoneToday] = useState<number[]>([])
+  const reloadDone = (): Promise<void> => window.api.sessions.doneToday().then(setDoneToday)
+  useEffect(() => {
+    if (visible) reloadDone()
+  }, [visible])
+  const scheduledId = (blocks.find((b) => !doneToday.includes(b.id)) ?? blocks[0])?.id ?? null
   const [chosenId, setChosenId] = useState<number | null | undefined>(undefined) // undefined = follow schedule
   const selectedId = chosenId === undefined ? scheduledId : chosenId
   // A Song slot is empty while there are no songs; there's nothing to play there.
@@ -103,6 +135,7 @@ export function PracticeScreen({
   const [pickedId, setPickedId] = useState<number | null>(null)
   const [bpmText, setBpmText] = useState<string | null>(null) // null = exercise default
   const [confirmEnd, setConfirmEnd] = useState(false)
+  const [lastLog, setLastLog] = useState<LastLog | null>(null)
 
   const day = run?.day ?? liveDay
   const slot = phase === 'done' ? undefined : day?.slots[index]
@@ -133,16 +166,43 @@ export function PracticeScreen({
     window.api.settings.set(SETTING.clockListens, on ? '1' : '0').then(onChanged)
   }
 
+  // ---- instrument ----
+  // Songs aren't tied to an instrument: you say what you're playing one on when it comes up.
+  // It starts on whatever the last song was played on.
+  const [songInstrumentDraft, setSongInstrumentDraft] = useState<number | null>(null)
+  const savedSongInstrument = Number(settings?.[SETTING.songInstrumentId])
+  const songInstrumentId =
+    songInstrumentDraft ??
+    (instruments.some((i) => i.id === savedSongInstrument)
+      ? savedSongInstrument
+      : (instruments[0]?.id ?? null))
+  function changeSongInstrument(id: number): void {
+    setSongInstrumentDraft(id)
+    window.api.settings.set(SETTING.songInstrumentId, String(id))
+  }
+  /** What the current exercise or song is played on. */
+  const playingOn = picked ? (picked.instrumentId ?? songInstrumentId) : null
+
   // ---- audio ----
-  const [thresholdDb, setThresholdDb] = useState(DEFAULT_THRESHOLD_DB)
+  // Each instrument has its own threshold (a bass and a guitar don't reach the mic alike);
+  // one that never set its own starts from the shared one.
+  const thresholdSetting = playingOn !== null ? thresholdKey(playingOn) : SETTING.audioThresholdDb
+  const [thresholdDrafts, setThresholdDrafts] = useState<Record<string, number>>({})
+  const savedDb = (key: string): number | undefined => {
+    const v = settings?.[key]
+    return v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined
+  }
+  const thresholdDb =
+    thresholdDrafts[thresholdSetting] ??
+    savedDb(thresholdSetting) ??
+    thresholdDrafts[SETTING.audioThresholdDb] ??
+    savedDb(SETTING.audioThresholdDb) ??
+    DEFAULT_THRESHOLD_DB
   const [deviceId, setDeviceId] = useState<string | undefined>(undefined)
   const settingsLoaded = useRef(false)
   useEffect(() => {
     if (!settings || settingsLoaded.current) return
     settingsLoaded.current = true
-    const saved = Number(settings[SETTING.audioThresholdDb])
-    if (settings[SETTING.audioThresholdDb] !== undefined && Number.isFinite(saved))
-      setThresholdDb(saved)
     setDeviceId(settings[SETTING.audioInputId] || undefined)
   }, [settings])
 
@@ -150,12 +210,10 @@ export function PracticeScreen({
 
   const saveThreshold = useRef<ReturnType<typeof setTimeout>>(undefined)
   function changeThreshold(db: number): void {
-    setThresholdDb(db)
+    const key = thresholdSetting
+    setThresholdDrafts((d) => ({ ...d, [key]: db }))
     clearTimeout(saveThreshold.current)
-    saveThreshold.current = setTimeout(
-      () => window.api.settings.set(SETTING.audioThresholdDb, String(db)),
-      400
-    )
+    saveThreshold.current = setTimeout(() => window.api.settings.set(key, String(db)), 400)
   }
   function changeDevice(id: string): void {
     setDeviceId(id)
@@ -240,6 +298,7 @@ export function PracticeScreen({
     try {
       await ensureRun()
       setSessionError(null)
+      setLastLog(null) // starting the next one is moving on
       resetClock()
       setPhase('running')
       setMetronomeOn(true)
@@ -264,6 +323,7 @@ export function PracticeScreen({
           : slot.song
             ? {
                 id: SONG_PLAYING_ID,
+                instrumentId: null, // skipped: nothing was played on anything
                 name: SONG_PLAYING_NAME,
                 bpm: null,
                 allocatedSeconds: null
@@ -277,11 +337,15 @@ export function PracticeScreen({
             ? typed
             : ex.bpm
       // Untimed (songs): credit the time actually played, if any.
-      const played = Math.round(elapsedRef.current / 1000)
-      await window.api.sessions.log({
+      const elapsed = elapsedRef.current
+      const played = Math.round(elapsed / 1000)
+      const timeUp = allocatedRef.current !== null && elapsed >= allocatedRef.current
+      const logId = await window.api.sessions.log({
         sessionId: r.sessionId,
         exerciseId: ex.id,
         exerciseName: ex.name,
+        // A song is logged on the instrument picked for it; a skipped one on none.
+        instrumentId: ex.instrumentId ?? (status === 'completed' ? playingOn : null),
         status,
         bpm,
         secondsAllocated:
@@ -290,6 +354,16 @@ export function PracticeScreen({
       if (status === 'completed') playFinishChime()
 
       setSessionError(null)
+      setLastLog({
+        logId,
+        status,
+        name: ex.name,
+        index,
+        pickedId: picked.id,
+        bpmText,
+        elapsedMs: elapsed,
+        resume: phase === 'running' && !timeUp
+      })
       setResults((prev) => ({ ...prev, [index]: { status, exerciseId: ex.id } }))
       setPickedId(null)
       setBpmText(null)
@@ -298,6 +372,7 @@ export function PracticeScreen({
       if (index + 1 >= r.day.slots.length) {
         await window.api.sessions.finish(r.sessionId)
         setPhase('done')
+        reloadDone()
         onChanged()
       } else {
         setIndex(index + 1)
@@ -313,7 +388,44 @@ export function PracticeScreen({
     }
   }
 
-  async function endSession(): Promise<void> {
+  /** Takes back the last Finish/Skip: deletes its log and returns to that exercise. */
+  async function undoLast(): Promise<void> {
+    if (!lastLog || !run || busy.current) return
+    busy.current = true
+    const u = lastLog
+    const wasDone = phase === 'done'
+    try {
+      await window.api.sessions.undoLog(u.logId)
+      setLastLog(null)
+      setSessionError(null)
+      setResults((prev) => {
+        const next = { ...prev }
+        delete next[u.index]
+        return next
+      })
+      setIndex(u.index)
+      setPickedId(u.pickedId)
+      setBpmText(u.bpmText)
+      elapsedRef.current = u.resume ? u.elapsedMs : 0
+      setElapsedMs(elapsedRef.current)
+      setClockState('waiting')
+      // Mid-exercise: back where it was, paused (Space resumes). Otherwise queued again.
+      setPaused(u.resume)
+      setMetronomeOn(u.resume)
+      setPhase(u.resume ? 'running' : 'queued')
+      if (wasDone) {
+        reloadDone()
+        onChanged()
+      }
+    } catch (err) {
+      setSessionError(`Couldn't undo: ${errorText(err)}`)
+    } finally {
+      busy.current = false
+    }
+  }
+
+  /** Back to the queue. `next` picks what's queued (default: follow today's blocks). */
+  async function endSession(next?: number): Promise<void> {
     try {
       if (run && phase !== 'done') await window.api.sessions.finish(run.sessionId)
     } catch (err) {
@@ -325,12 +437,15 @@ export function PracticeScreen({
     setIndex(0)
     setPhase('queued')
     setResults({})
+    setLastLog(null)
     setPickedId(null)
     setBpmText(null)
     setMetronomeOn(false)
     resetClock()
     sessionStartRef.current = null
     setSessionMs(0)
+    setChosenId(next)
+    await reloadDone()
     onChanged()
   }
 
@@ -387,6 +502,8 @@ export function PracticeScreen({
 
   // Space: play when queued, pause/resume while running.
   const spaceRef = useRef<() => void>(() => {})
+  const undoRef = useRef(undoLast)
+  undoRef.current = undoLast
   spaceRef.current = () => {
     if (phase === 'queued') play()
     else if (phase === 'running') setPaused((p) => !p)
@@ -404,6 +521,19 @@ export function PracticeScreen({
       return !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"]')
     }
     const down = (e: KeyboardEvent): void => {
+      // Ctrl+Z takes back the last Finish/Skip (text fields keep their own undo).
+      if (
+        e.code === 'KeyZ' &&
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !e.repeat &&
+        !ignored(e)
+      ) {
+        e.preventDefault()
+        undoRef.current()
+        return
+      }
       if (!isSpace(e) || ignored(e)) return
       e.preventDefault() // otherwise it also "clicks" whichever button has focus
       if (!e.repeat) spaceRef.current()
@@ -461,6 +591,16 @@ export function PracticeScreen({
       0
     ) ?? 0) - (untimed ? 0 : Math.floor(elapsedMs / 1000))
 
+  // After a block: the next one today that hasn't been practiced.
+  const nextBlock =
+    phase === 'done' && day
+      ? blocks.find((b) => b.id !== day.id && !doneToday.includes(b.id))
+      : undefined
+  // Instruments only need pointing out when the day mixes them.
+  const mixed =
+    new Set(day?.slots.flatMap((s) => (s.song ? [] : s.exercises.map((e) => e.instrumentId))))
+      .size > 1
+
   const active = phase !== 'done' && !!day && !!slot && !!picked
   const status =
     phase !== 'running'
@@ -480,12 +620,40 @@ export function PracticeScreen({
         <div className="flex flex-col gap-4 md:min-h-0 md:overflow-y-auto">
           <section className="surface flex min-h-136 flex-col p-7 md:flex-1 xl:px-11 xl:py-9">
             <header className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-muted-foreground">
-                {WEEKDAY_LABELS[today]} –{' '}
-                <span className="font-semibold text-foreground">
-                  {scheduledDay ? scheduledDay.name : 'Rest day'}
-                </span>
-              </p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                <span>{WEEKDAY_LABELS[today]} –</span>
+                {blocks.length === 0 ? (
+                  <span className="font-semibold text-foreground">Rest day</span>
+                ) : (
+                  blocks.map((b, i) => {
+                    const done = doneToday.includes(b.id)
+                    const current = day?.id === b.id
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        disabled={!!run}
+                        onClick={() => {
+                          setChosenId(b.id)
+                          setPickedId(null)
+                          setBpmText(null)
+                        }}
+                        title={
+                          done ? `${b.name}: practiced today` : run ? b.name : `Practice ${b.name}`
+                        }
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 transition-colors enabled:hover:bg-muted disabled:cursor-default',
+                          current && 'bg-muted font-semibold text-foreground',
+                          done && !current && 'line-through decoration-muted-foreground/60'
+                        )}
+                      >
+                        {done && <CheckIcon className="size-3.5 text-signal" aria-hidden />}
+                        {b.name}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
               {run && phase !== 'done' ? (
                 <Button variant="secondary" size="sm" onClick={() => setConfirmEnd(true)}>
                   <SquareIcon /> End session
@@ -528,9 +696,20 @@ export function PracticeScreen({
                       {Object.values(results).filter((r) => r.status === 'skipped').length} skipped
                     </p>
                   </div>
-                  <Button size="lg" onClick={endSession}>
-                    Practice again
-                  </Button>
+                  {nextBlock ? (
+                    <div className="flex flex-wrap justify-center gap-3">
+                      <Button size="lg" onClick={() => endSession(nextBlock.id)}>
+                        <SkipForwardIcon /> Next block: {nextBlock.name}
+                      </Button>
+                      <Button size="lg" variant="secondary" onClick={() => endSession(day.id)}>
+                        Practice again
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button size="lg" onClick={() => endSession(day.id)}>
+                      Practice again
+                    </Button>
+                  )}
                 </>
               ) : !day ? (
                 <p className="text-lg text-muted-foreground">
@@ -543,7 +722,26 @@ export function PracticeScreen({
                   <span className="font-mono text-sm text-muted-foreground">
                     {String(index + 1).padStart(2, '0')} /{' '}
                     {String(day.slots.length).padStart(2, '0')}
+                    {!slot.song && (
+                      <span className="font-sans font-semibold tracking-wide text-signal uppercase">
+                        {' · '}
+                        {instrumentName(instruments, picked.instrumentId)}
+                      </span>
+                    )}
                   </span>
+                  {slot.song && songInstrumentId !== null && (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      Playing on
+                      <Segmented
+                        kind="toggle"
+                        size="sm"
+                        label="Instrument for this song"
+                        options={instruments.map((i) => ({ value: String(i.id), label: i.name }))}
+                        value={String(songInstrumentId)}
+                        onChange={(v) => changeSongInstrument(Number(v))}
+                      />
+                    </div>
+                  )}
                   {slot.song && slot.exercises.length > 1 && phase === 'queued' ? (
                     <SongPicker
                       songs={slot.exercises}
@@ -648,6 +846,20 @@ export function PracticeScreen({
               )}
             </div>
 
+            {lastLog && (
+              <div
+                className="mb-3 flex flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground"
+                aria-live="polite"
+              >
+                <span>
+                  {lastLog.status === 'completed' ? 'Completed' : 'Skipped'}{' '}
+                  <span className="font-medium text-foreground">{lastLog.name}</span>
+                </span>
+                <Button variant="outline" size="sm" onClick={undoLast} title="Ctrl+Z">
+                  <Undo2Icon /> Undo
+                </Button>
+              </div>
+            )}
             {sessionError && (
               <p role="alert" className="mb-3 text-center text-sm text-destructive">
                 {sessionError}
@@ -697,6 +909,7 @@ export function PracticeScreen({
           <AudioPanel
             channelDbs={audio.channelDbs}
             thresholdDb={thresholdDb}
+            thresholdFor={playingOn !== null ? instrumentName(instruments, playingOn) : undefined}
             onThresholdChange={changeThreshold}
             devices={audio.devices}
             deviceId={deviceId}
@@ -788,6 +1001,15 @@ export function PracticeScreen({
                             </span>
                           ))}
                       </span>
+                      {mixed && (
+                        <span className="shrink-0 text-[13px] font-normal text-muted-foreground">
+                          {!s.song
+                            ? instrumentName(instruments, chosen.instrumentId)
+                            : current && playingOn !== null
+                              ? instrumentName(instruments, playingOn)
+                              : null}
+                        </span>
+                      )}
                       <span className="shrink-0 font-mono text-[13px] font-normal text-muted-foreground">
                         {formatMaybeDuration(chosen.allocatedSeconds)}
                       </span>

@@ -1,7 +1,9 @@
 import { getDb } from './db/index'
 import { listDays } from './db/days'
 import { getWeekSchedule } from './db/week'
-import { WEEKDAYS, WEEKDAY_LABELS, weekdayOf, type Weekday } from '../shared/week'
+import { listInstruments } from './db/exercises'
+import { WEEKDAY_LABELS, weekdayOf, type WeekScheduleEntry } from '../shared/week'
+import { instrumentName, type Instrument } from '../shared/instrument'
 import { formatDuration } from '../shared/exercise'
 import { SONG_PLAYING_ID } from '../shared/session'
 import type { Day, Slot, SlotExercise } from '../shared/day'
@@ -24,15 +26,18 @@ const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\s*\r?\n\s*
 export function practiceSummary(now = new Date()): string {
   const days = listDays()
   const week = getWeekSchedule()
+  const instruments = listInstruments()
   const out = [
     '# My practice routine',
     '',
     'This is my current practice routine and how the last 4 weeks of it went. Times are how ' +
-      'long I play each exercise; BPM is the tempo I practice it at.',
+      'long I play each exercise; BPM is the tempo I practice it at. I play ' +
+      `${instruments.map((i) => i.name.toLowerCase()).join(' and ')}, and a day can have ` +
+      'several shorter practice blocks.',
     '',
-    ...trimBlank(weekSection(days, week)),
+    ...trimBlank(weekSection(days, week, instruments)),
     '',
-    ...recentSection(days, week, now)
+    ...recentSection(days, week, instruments, now)
   ]
   return out.join('\n').trimEnd() + '\n'
 }
@@ -44,42 +49,49 @@ const trimBlank = (lines: string[]): string[] => {
 
 // ---- the week ----
 
-function weekSection(days: Day[], week: { weekday: Weekday; dayId: number | null }[]): string[] {
+function weekSection(days: Day[], week: WeekScheduleEntry[], instruments: Instrument[]): string[] {
   const out = ['## My week', '']
-  // Each day once, with every weekday it's on, in week order.
-  const weekdaysOf = new Map<number, Weekday[]>()
-  const rest: Weekday[] = []
-  for (const weekday of WEEKDAYS) {
-    const dayId = week.find((w) => w.weekday === weekday)?.dayId ?? null
-    const day = dayId === null ? undefined : days.find((d) => d.id === dayId)
-    if (!day) rest.push(weekday)
-    else weekdaysOf.set(day.id, [...(weekdaysOf.get(day.id) ?? []), weekday])
-  }
+  const byId = new Map(days.map((d) => [d.id, d]))
+  const length = (day: Day): string =>
+    `${minutes(day.totalSeconds)}${day.slots.some((s) => s.song) ? ' + a song' : ''}`
 
-  // Exercises on several days get their observations only the first time.
+  // Which blocks each weekday has, then each block's content once, in week order.
+  const rest: string[] = []
+  const shown: Day[] = []
+  for (const { weekday, dayIds } of week) {
+    const blocks = dayIds.map((id) => byId.get(id)).filter((d): d is Day => !!d)
+    if (blocks.length === 0) {
+      rest.push(WEEKDAY_LABELS[weekday])
+      continue
+    }
+    for (const b of blocks) if (!shown.includes(b)) shown.push(b)
+    const list = blocks.map((b) => `${b.name} (${length(b)})`).join(', then ')
+    out.push(`- **${WEEKDAY_LABELS[weekday]}:** ${list}`)
+  }
+  if (rest.length) out.push(`- **Rest:** ${rest.join(', ')}`)
+  out.push('')
+
+  // Exercises in several blocks get their observations only the first time.
   const described = new Set<number>()
-  for (const [dayId, weekdays] of weekdaysOf) {
-    const day = days.find((d) => d.id === dayId)!
-    const hasSong = day.slots.some((s) => s.song)
-    const total = `${minutes(day.totalSeconds)}${hasSong ? ' + a song' : ''}`
-    out.push(`**${weekdays.map((w) => WEEKDAY_LABELS[w]).join(', ')}: ${day.name}** (${total})`, '')
+  for (const day of shown) {
+    out.push(`### ${day.name} (${length(day)})`, '')
     if (day.slots.length === 0) out.push('- (no exercises)')
-    day.slots.forEach((slot, i) => out.push(`${i + 1}. ${slotLine(slot, described)}`))
+    day.slots.forEach((slot, i) => out.push(`${i + 1}. ${slotLine(slot, described, instruments)}`))
     out.push('')
   }
-  if (rest.length) out.push(`**Rest:** ${rest.map((w) => WEEKDAY_LABELS[w]).join(', ')}`)
   return out
 }
 
-function slotLine(slot: Slot, described: Set<number>): string {
-  if (slot.song) return 'A song from my repertoire (no set time)'
-  const text = (ex: SlotExercise): string => exerciseText(ex, described)
+function slotLine(slot: Slot, described: Set<number>, instruments: Instrument[]): string {
+  if (slot.song) return 'A song from my repertoire, on whichever instrument (no set time)'
+  const text = (ex: SlotExercise): string => exerciseText(ex, described, instruments)
   if (slot.exercises.length === 1) return text(slot.exercises[0])
   return `One of these, alternating between days: ${slot.exercises.map(text).join(' / ')}`
 }
 
-function exerciseText(ex: SlotExercise, described: Set<number>): string {
+function exerciseText(ex: SlotExercise, described: Set<number>, instruments: Instrument[]): string {
   const parts = [
+    ex.instrumentId !== null ? instrumentName(instruments, ex.instrumentId).toLowerCase() : null,
     ex.bpm !== null ? `${ex.bpm} BPM` : null,
     ex.allocatedSeconds !== null ? formatDuration(ex.allocatedSeconds) : null
   ]
@@ -113,6 +125,7 @@ interface SessionRow {
 
 interface ExerciseRecent {
   name: string
+  instrument: string
   song: boolean
   bpms: number[]
   done: number
@@ -122,7 +135,8 @@ interface ExerciseRecent {
 
 function recentSection(
   days: Day[],
-  week: { weekday: Weekday; dayId: number | null }[],
+  week: WeekScheduleEntry[],
+  instruments: Instrument[],
   now: Date
 ): string[] {
   const db = getDb()
@@ -151,10 +165,11 @@ function recentSection(
     .all(fromDate) as LogRow[]
   const live = new Map(
     (
-      db.prepare('SELECT id, name, kind FROM Exercise').all() as {
+      db.prepare('SELECT id, name, kind, instrument_id FROM Exercise').all() as {
         id: number
         name: string
         kind: string
+        instrument_id: number | null
       }[]
     ).map((e) => [e.id, e])
   )
@@ -167,11 +182,11 @@ function recentSection(
 
   // Consistency. Today only counts as scheduled once it's been practiced.
   const practicedDates = new Set(logs.filter((l) => l.status === 'completed').map((l) => l.date))
-  const dayOn = new Map(week.map((w) => [w.weekday, w.dayId]))
+  const dayOn = new Map(week.map((w) => [w.weekday, w.dayIds]))
   let scheduled = 0
   for (let d = from; d <= today; d = addDays(d, 1)) {
     const date = toLocalDate(d)
-    if (dayOn.get(weekdayOf(d)) == null) continue
+    if (!dayOn.get(weekdayOf(d))?.length) continue
     if (date === todayDate && !practicedDates.has(date)) continue
     scheduled++
   }
@@ -189,9 +204,9 @@ function recentSection(
   out.push(
     `I practiced on ${practicedDates.size} days out of ${scheduled} planned.`,
     '',
-    `A session takes me ${minutes(avg)} on average, ${minutes(playedAvg)} of it actually playing ` +
+    `A practice block takes me ${minutes(avg)} on average, ${minutes(playedAvg)} of it actually playing ` +
       '(the rest is breaks between exercises).' +
-      (plannedAvg !== null ? ` The plan is ${minutes(plannedAvg)} of exercises, plus a song.` : ''),
+      (plannedAvg !== null ? ` The plan is ${minutes(plannedAvg)} of exercises per block.` : ''),
     ''
   )
 
@@ -203,6 +218,7 @@ function recentSection(
       const ex = live.get(id)
       e = {
         name: ex?.name ?? fallbackName,
+        instrument: ex?.instrument_id != null ? instrumentName(instruments, ex.instrument_id) : '—',
         song: ex?.kind === 'song',
         bpms: [],
         done: 0,
@@ -214,7 +230,7 @@ function recentSection(
     return e
   }
   // Scheduled exercises first, so ones not played at all still show up.
-  const scheduledIds = new Set(week.map((w) => w.dayId))
+  const scheduledIds = new Set(week.flatMap((w) => w.dayIds))
   for (const day of days.filter((d) => scheduledIds.has(d.id))) {
     for (const slot of day.slots) {
       if (slot.song) continue
@@ -223,6 +239,7 @@ function recentSection(
   }
   const songs: ExerciseRecent = {
     name: 'Songs',
+    instrument: 'any',
     song: true,
     bpms: [],
     done: 0,
@@ -247,8 +264,8 @@ function recentSection(
       .filter((d) => scheduledIds.has(d.id))
       .flatMap((d) => d.slots.flatMap((s) => (s.song ? [] : s.exercises.map((e) => e.id))))
   )
-  out.push('| Exercise | BPM (first → latest, best) | Done | Skipped | Last played |')
-  out.push('|---|---|---|---|---|')
+  out.push('| Exercise | Instrument | BPM (first → latest, best) | Done | Skipped | Last played |')
+  out.push('|---|---|---|---|---|---|')
   for (const [id, e] of stats) if (current.has(id)) out.push(row(e))
   if (songs.done + songs.skipped > 0) out.push(row(songs))
 
@@ -266,5 +283,5 @@ function row(e: ExerciseRecent): string {
     ? `${e.bpms[0]} → ${e.bpms[e.bpms.length - 1]}, best ${Math.max(...e.bpms)}`
     : '—'
   const last = e.lastDate ? shortDate(e.lastDate) : 'not played'
-  return `| ${cell(e.name)} | ${bpm} | ${e.done} | ${e.skipped} | ${last} |`
+  return `| ${cell(e.name)} | ${cell(e.instrument)} | ${bpm} | ${e.done} | ${e.skipped} | ${last} |`
 }

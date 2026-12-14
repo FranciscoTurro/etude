@@ -1,5 +1,7 @@
 export interface SlotExercise {
   id: number
+  /** null for songs */
+  instrumentId: number | null
   name: string
   /** The exercise's observations. */
   description: string

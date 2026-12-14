@@ -16,7 +16,7 @@ It logs every session, so you can also see whether the tempos are going up. Ever
 
 ### Practice
 
-- **Sound-activated clock.** The clock runs while the mic hears something above a threshold you set, and stops 5 seconds after you go quiet. You can turn this off with the Listen switch, and it also just runs if there's no mic.
+- **Sound-activated clock.** The clock runs while the mic hears something above a threshold you set (one per instrument), and stops 5 seconds after you go quiet. You can turn this off with the Listen switch, and it also just runs if there's no mic.
 - **Runs the routine.** It counts down each exercise, plays a chime when time is up and queues the next one. Space starts and pauses.
 - **Metronome.** It clicks at the exercise's BPM, with its own volume and on/off switch right under the clock. Pausing silences it too.
 - **Tempo logging.** Nudge the BPM mid-exercise and that's the tempo that gets logged.
@@ -31,7 +31,8 @@ It logs every session, so you can also see whether the tempos are going up. Ever
 - **Days.** A day is an ordered list of slots, built by dragging things around.
 - **Alternatives.** Put several exercises in one slot and it comes up with the one you've done least recently.
 - **Song slots.** A song slot rotates through every song you have, so new ones join automatically. You can also search for a specific one.
-- **Week.** Assign a day to each weekday and the right routine is waiting when you open the app.
+- **Instruments.** Every exercise is for guitar or bass, and a day can mix them. Songs go with either: when one comes up you pick what you're playing it on, and that's what gets logged.
+- **Week.** Assign one or more days to each weekday as practice blocks (say, a morning and an evening one). The next block you haven't played today is waiting when you open the app.
 - **Not in use.** Exercises that aren't on any day in your week get tagged, so you can spot what's fallen out of the routine.
 
 ![The library, with the week schedule and practice days](docs/screenshots/library.png)

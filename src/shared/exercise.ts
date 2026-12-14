@@ -4,6 +4,8 @@ export type ExerciseKind = 'exercise' | 'song'
 export interface Exercise {
   id: number
   kind: ExerciseKind
+  /** null for songs: they're played on any instrument, picked when they come up. */
+  instrumentId: number | null
   name: string
   description: string
   bpm: number | null
@@ -15,6 +17,8 @@ export interface Exercise {
 
 export interface ExerciseInput {
   kind: ExerciseKind
+  /** Required for exercises, null for songs */
+  instrumentId: number | null
   name: string
   description: string
   bpm: number | null
@@ -27,6 +31,15 @@ export type ExerciseInputErrors = Partial<Record<keyof ExerciseInput, string>>
 export function validateExerciseInput(input: ExerciseInput): ExerciseInputErrors {
   const errors: ExerciseInputErrors = {}
   if (input.kind !== 'exercise' && input.kind !== 'song') errors.kind = 'Invalid kind'
+  if (input.kind === 'song') {
+    if (input.instrumentId !== null) errors.instrumentId = 'Songs are not tied to an instrument'
+  } else if (
+    input.instrumentId === null ||
+    !Number.isInteger(input.instrumentId) ||
+    input.instrumentId <= 0
+  ) {
+    errors.instrumentId = 'Pick an instrument'
+  }
   if (!input.name.trim()) errors.name = 'Name is required'
   if (input.bpm !== null && (!Number.isInteger(input.bpm) || input.bpm <= 0 || input.bpm > 400)) {
     errors.bpm = 'BPM must be a whole number between 1 and 400'

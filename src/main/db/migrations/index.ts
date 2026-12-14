@@ -3,6 +3,7 @@ import { initial } from './001_initial'
 import { dropAttachment } from './002_drop_attachment'
 import { songs } from './003_songs'
 import { songSlotSkips } from './004_song_slot_skips'
+import { instrumentsAndBlocks } from './005_instruments_and_blocks'
 
 export interface Migration {
   /** Target PRAGMA user_version after this migration runs. Must be sequential, starting at 1. */
@@ -17,7 +18,13 @@ export interface Migration {
 }
 
 // Append new migrations here. Never edit one that has shipped.
-export const migrations: Migration[] = [initial, dropAttachment, songs, songSlotSkips]
+export const migrations: Migration[] = [
+  initial,
+  dropAttachment,
+  songs,
+  songSlotSkips,
+  instrumentsAndBlocks
+]
 
 export const LATEST_SCHEMA_VERSION = migrations.length
 

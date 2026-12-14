@@ -13,6 +13,8 @@ interface Props {
   /** One entry per channel; a stereo interface gets a meter per input. */
   channelDbs: number[]
   thresholdDb: number
+  /** The instrument the threshold belongs to (each has its own), if any */
+  thresholdFor?: string
   onThresholdChange: (db: number) => void
   devices: MediaDeviceInfo[]
   deviceId: string | undefined
@@ -115,7 +117,9 @@ export function AudioPanel(props: Props): React.JSX.Element {
       )}
       {!error && listens && (
         <label className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="shrink-0">Threshold</span>
+          <span className="shrink-0" title="Each instrument keeps its own threshold">
+            Threshold{props.thresholdFor && ` · ${props.thresholdFor}`}
+          </span>
           <input
             type="range"
             min={MIN_DB}

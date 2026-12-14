@@ -1,4 +1,5 @@
 import { getDb } from './index'
+import type { Instrument } from '../../shared/instrument'
 import {
   validateExerciseInput,
   type Exercise,
@@ -9,6 +10,7 @@ import {
 interface ExerciseRow {
   id: number
   kind: ExerciseKind
+  instrument_id: number | null
   name: string
   description: string
   bpm: number | null
@@ -20,6 +22,7 @@ interface ExerciseRow {
 const toExercise = (r: ExerciseRow): Exercise => ({
   id: r.id,
   kind: r.kind,
+  instrumentId: r.instrument_id,
   name: r.name,
   description: r.description,
   bpm: r.bpm,
@@ -53,9 +56,10 @@ export function createExercise(input: ExerciseInput): Exercise {
   const e = clean(input)
   const { lastInsertRowid } = getDb()
     .prepare(
-      'INSERT INTO Exercise (kind, name, description, bpm, allocated_seconds) VALUES (?, ?, ?, ?, ?)'
+      `INSERT INTO Exercise (kind, instrument_id, name, description, bpm, allocated_seconds)
+       VALUES (?, ?, ?, ?, ?, ?)`
     )
-    .run(e.kind, e.name, e.description, e.bpm, e.allocatedSeconds)
+    .run(e.kind, e.instrumentId, e.name, e.description, e.bpm, e.allocatedSeconds)
   return get(Number(lastInsertRowid))
 }
 
@@ -65,9 +69,10 @@ export function updateExercise(id: number, input: ExerciseInput): Exercise {
   if (get(id).kind !== e.kind) throw new Error("An exercise can't become a song, or the other way")
   getDb()
     .prepare(
-      'UPDATE Exercise SET name = ?, description = ?, bpm = ?, allocated_seconds = ? WHERE id = ?'
+      `UPDATE Exercise SET instrument_id = ?, name = ?, description = ?, bpm = ?, allocated_seconds = ?
+       WHERE id = ?`
     )
-    .run(e.name, e.description, e.bpm, e.allocatedSeconds, id)
+    .run(e.instrumentId, e.name, e.description, e.bpm, e.allocatedSeconds, id)
   return get(id)
 }
 
@@ -76,6 +81,7 @@ export function duplicateExercise(id: number): Exercise {
   const src = get(id)
   return createExercise({
     kind: src.kind,
+    instrumentId: src.instrumentId,
     name: `${src.name} (copy)`,
     description: src.description,
     bpm: src.bpm,
@@ -98,4 +104,8 @@ export function daysUsingExercise(id: number): string[] {
 export function deleteExercise(id: number): void {
   const { changes } = getDb().prepare('DELETE FROM Exercise WHERE id = ?').run(id)
   if (!changes) throw new Error(`Exercise ${id} not found`)
+}
+
+export function listInstruments(): Instrument[] {
+  return getDb().prepare('SELECT id, name FROM Instrument ORDER BY id').all() as Instrument[]
 }

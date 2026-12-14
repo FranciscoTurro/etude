@@ -64,6 +64,8 @@ export interface Stats {
   byWeekday: { weekday: Weekday; practiceSeconds: number; sessions: number }[]
   /** Sessions by the hour they started (local) */
   byTimeOfDay: { label: string; sessions: number }[]
+  /** Practice time and completed exercises per instrument */
+  byInstrument: { name: string; practiceSeconds: number; completed: number }[]
   /** Routine days by number of sessions */
   topDays: { name: string; sessions: number }[]
 

@@ -1,24 +1,30 @@
 import { getDb } from './index'
 import { WEEKDAYS, isWeekday, type Weekday, type WeekScheduleEntry } from '../../shared/week'
 
-/** Always 7 entries, Monday first. */
+/** Always 7 entries, Monday first, each with its blocks in order. */
 export function getWeekSchedule(): WeekScheduleEntry[] {
-  const rows = getDb().prepare('SELECT weekday, day_id FROM WeekSchedule').all() as {
-    weekday: Weekday
-    day_id: number | null
-  }[]
-  const byWeekday = new Map(rows.map((r) => [r.weekday, r.day_id]))
-  return WEEKDAYS.map((weekday) => ({ weekday, dayId: byWeekday.get(weekday) ?? null }))
+  const rows = getDb()
+    .prepare('SELECT weekday, day_id FROM WeekSchedule ORDER BY weekday, position')
+    .all() as { weekday: Weekday; day_id: number }[]
+  return WEEKDAYS.map((weekday) => ({
+    weekday,
+    dayIds: rows.filter((r) => r.weekday === weekday).map((r) => r.day_id)
+  }))
 }
 
-/** Assign a day to a weekday, or null to make it a rest day. */
-export function setWeekday(weekday: Weekday, dayId: number | null): void {
+/** Replace a weekday's blocks (in order). An empty list makes it a rest day. */
+export function setWeekday(weekday: Weekday, dayIds: number[]): void {
   if (!isWeekday(weekday)) throw new Error(`Invalid weekday: ${weekday}`)
-  // Upsert so it works even if a row was ever missing; the FK rejects unknown day ids.
-  getDb()
-    .prepare(
-      `INSERT INTO WeekSchedule (weekday, day_id) VALUES (?, ?)
-       ON CONFLICT (weekday) DO UPDATE SET day_id = excluded.day_id`
+  if (!Array.isArray(dayIds) || !dayIds.every((id) => Number.isInteger(id) && id > 0)) {
+    throw new Error('Invalid blocks')
+  }
+  const db = getDb()
+  db.transaction(() => {
+    db.prepare('DELETE FROM WeekSchedule WHERE weekday = ?').run(weekday)
+    // The FK rejects unknown day ids. The same day twice in one weekday is allowed.
+    const insert = db.prepare(
+      'INSERT INTO WeekSchedule (weekday, position, day_id) VALUES (?, ?, ?)'
     )
-    .run(weekday, dayId)
+    dayIds.forEach((dayId, position) => insert.run(weekday, position, dayId))
+  })()
 }

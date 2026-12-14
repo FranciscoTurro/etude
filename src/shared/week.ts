@@ -13,8 +13,8 @@ export const WEEKDAY_LABELS: Record<Weekday, string> = {
 
 export interface WeekScheduleEntry {
   weekday: Weekday
-  /** null = rest day */
-  dayId: number | null
+  /** The day's practice blocks, in order. Empty = rest day. */
+  dayIds: number[]
 }
 
 export const isWeekday = (v: unknown): v is Weekday => WEEKDAYS.includes(v as Weekday)

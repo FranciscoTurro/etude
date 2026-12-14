@@ -20,6 +20,7 @@ interface SlotRow {
   position: number
   /** null = Song slot */
   id: number | null
+  instrument_id: number | null
   name: string | null
   bpm: number | null
   allocated_seconds: number | null
@@ -31,7 +32,8 @@ export function listDays(): Day[] {
   const days = db.prepare('SELECT * FROM Day ORDER BY name COLLATE NOCASE, id').all() as DayRow[]
   const rows = db
     .prepare(
-      `SELECT de.day_id, de.position, e.id, e.name, e.description, e.bpm, e.allocated_seconds
+      `SELECT de.day_id, de.position, e.id, e.instrument_id, e.name, e.description, e.bpm,
+              e.allocated_seconds
        FROM DayExercise de LEFT JOIN Exercise e ON e.id = de.exercise_id
        ORDER BY de.day_id, de.position, de.id`
     )
@@ -39,11 +41,11 @@ export function listDays(): Day[] {
   const songs = (
     db
       .prepare(
-        `SELECT id, name, description, bpm, allocated_seconds FROM Exercise
+        `SELECT id, name, description, bpm FROM Exercise
          WHERE kind = 'song' ORDER BY name COLLATE NOCASE, id`
       )
       .all() as { id: number; name: string; description: string; bpm: number | null }[]
-  ).map((r): SlotExercise => ({ ...r, allocatedSeconds: null }))
+  ).map((r): SlotExercise => ({ ...r, instrumentId: null, allocatedSeconds: null }))
   const lastCompleted = new Map(
     (
       db
@@ -56,7 +58,8 @@ export function listDays(): Day[] {
   )
 
   // day_id -> position -> slot
-  const byDay = new Map<number, Map<number, { song: boolean; exercises: SlotExercise[] }>>()
+  type SlotParts = Pick<Slot, 'song' | 'exercises'>
+  const byDay = new Map<number, Map<number, SlotParts>>()
   for (const r of rows) {
     const slots = byDay.get(r.day_id) ?? byDay.set(r.day_id, new Map()).get(r.day_id)!
     const slot =
@@ -68,6 +71,7 @@ export function listDays(): Day[] {
     } else {
       slot.exercises.push({
         id: r.id,
+        instrumentId: r.instrument_id,
         name: r.name!,
         description: r.description!,
         bpm: r.bpm,
@@ -77,12 +81,11 @@ export function listDays(): Day[] {
   }
 
   return days.map((d) => {
-    const slots: Slot[] = [...(byDay.get(d.id)?.values() ?? [])].map(({ song, exercises }) => ({
-      song,
-      exercises,
-      preselectedId: exercises.length
+    const slots: Slot[] = [...(byDay.get(d.id)?.values() ?? [])].map((slot) => ({
+      ...slot,
+      preselectedId: slot.exercises.length
         ? pickAlternative(
-            exercises.map((e) => e.id),
+            slot.exercises.map((e) => e.id),
             lastCompleted
           )
         : null
@@ -130,7 +133,7 @@ export function saveDay(id: number | undefined, input: DayInput): number {
 }
 
 export function deleteDay(id: number): void {
-  // DayExercise cascades; WeekSchedule / PracticeSession day_id become NULL
+  // DayExercise and its WeekSchedule blocks cascade; PracticeSession day_id becomes NULL
   if (!getDb().prepare('DELETE FROM Day WHERE id = ?').run(id).changes) {
     throw new Error(`Day ${id} not found`)
   }

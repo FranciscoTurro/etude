@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { errorText } from '@/lib/errors'
+import { Segmented } from '@/components/common/Segmented'
+import type { Instrument } from '../../../../shared/instrument'
 import {
   validateExerciseInput,
   type Exercise,
@@ -23,6 +25,9 @@ interface Props {
   open: boolean
   /** What a new one will be (an existing one keeps its own) */
   kind: ExerciseKind
+  instruments: Instrument[]
+  /** Instrument a new one starts on */
+  defaultInstrumentId: number
   /** null = create a new exercise */
   exercise: Exercise | null
   onOpenChange: (open: boolean) => void
@@ -32,6 +37,8 @@ interface Props {
 export function ExerciseFormDialog({
   open,
   kind,
+  instruments,
+  defaultInstrumentId,
   exercise,
   onOpenChange,
   onSaved
@@ -50,6 +57,8 @@ export function ExerciseFormDialog({
           <ExerciseForm
             key={exercise?.id ?? 'new'}
             kind={exercise?.kind ?? kind}
+            instruments={instruments}
+            defaultInstrumentId={defaultInstrumentId}
             exercise={exercise}
             onSaved={onSaved}
           />
@@ -61,13 +70,20 @@ export function ExerciseFormDialog({
 
 function ExerciseForm({
   kind,
+  instruments,
+  defaultInstrumentId,
   exercise,
   onSaved
 }: {
   kind: ExerciseKind
+  instruments: Instrument[]
+  defaultInstrumentId: number
   exercise: Exercise | null
   onSaved: () => void
 }): React.JSX.Element {
+  const [instrumentId, setInstrumentId] = useState<number>(
+    exercise?.instrumentId ?? defaultInstrumentId
+  )
   const [name, setName] = useState(exercise?.name ?? '')
   const [description, setDescription] = useState(exercise?.description ?? '')
   const [bpm, setBpm] = useState(exercise?.bpm?.toString() ?? '')
@@ -83,6 +99,7 @@ function ExerciseForm({
     e.preventDefault()
     const input: ExerciseInput = {
       kind,
+      instrumentId: song ? null : instrumentId,
       name,
       description,
       bpm: bpm.trim() === '' ? null : Number(bpm),
@@ -117,6 +134,21 @@ function ExerciseForm({
           autoFocus
         />
         <FieldError message={errors.name} />
+      </div>
+
+      {/* Songs go with any instrument: it's picked when the song comes up in practice. */}
+      <div className={song ? 'hidden' : 'grid gap-1.5'}>
+        <Label>Instrument</Label>
+        <Segmented
+          kind="toggle"
+          size="sm"
+          label="Instrument"
+          className="w-fit"
+          options={instruments.map((i) => ({ value: String(i.id), label: i.name }))}
+          value={String(instrumentId)}
+          onChange={(v) => setInstrumentId(Number(v))}
+        />
+        <FieldError message={errors.instrumentId} />
       </div>
 
       <div className="grid gap-1.5">

@@ -23,13 +23,18 @@ import {
 import { formatDuration, type Exercise, type ExerciseKind } from '../../../../shared/exercise'
 import { Pager, gridStyle, useGridFit, usePages } from '@/components/library/paging'
 import { ExerciseFormDialog } from './ExerciseFormDialog'
+import { Segmented } from '@/components/common/Segmented'
+import { instrumentName, type Instrument } from '../../../../shared/instrument'
 import { DeleteExerciseDialog } from './DeleteExerciseDialog'
+
+const ALL = 'all'
 
 interface Props {
   /** Library section switcher, shown as this panel's title */
   tabs: React.ReactNode
   /** Songs share this panel: same cards, minus the allocated time. */
   kind: ExerciseKind
+  instruments: Instrument[]
   /** Only exercises of `kind` */
   exercises: Exercise[] | null
   /** Ids used by at least one day; the rest get highlighted. null while days load. */
@@ -40,19 +45,22 @@ interface Props {
 export function ExercisesPanel({
   tabs,
   kind,
+  instruments,
   exercises,
   scheduledIds,
   onChanged
 }: Props): React.JSX.Element {
   const noun = kind === 'song' ? 'song' : 'exercise'
   const [query, setQuery] = useState('')
+  const [instrument, setInstrument] = useState<string>(ALL)
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!exercises || !q) return exercises ?? []
-    return exercises.filter(
-      (e) => e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q)
+    return (exercises ?? []).filter(
+      (e) =>
+        (instrument === ALL || e.instrumentId === Number(instrument)) &&
+        (!q || e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q))
     )
-  }, [exercises, query])
+  }, [exercises, query, instrument])
   const [gridRef, { cols, rows }] = useGridFit<HTMLUListElement>(300, 124)
   const { shown, page, pages, setPage } = usePages(filtered, cols * rows)
   const [formOpen, setFormOpen] = useState(false)
@@ -80,6 +88,23 @@ export function ExercisesPanel({
         {tabs}
         {exercises && exercises.length > 0 && (
           <div className="flex items-center gap-3">
+            {/* Songs aren't tied to an instrument, so only exercises can be filtered by one. */}
+            {kind === 'exercise' && (
+              <Segmented
+                kind="toggle"
+                size="sm"
+                label="Instrument"
+                options={[
+                  { value: ALL, label: 'All' },
+                  ...instruments.map((i) => ({ value: String(i.id), label: i.name }))
+                ]}
+                value={instrument}
+                onChange={(v) => {
+                  setInstrument(v)
+                  setPage(0)
+                }}
+              />
+            )}
             <div className="relative w-56">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -114,7 +139,7 @@ export function ExercisesPanel({
 
       {exercises && exercises.length > 0 && filtered.length === 0 && (
         <p className="py-10 text-center text-muted-foreground">
-          No {noun}s match “{query.trim()}”.
+          No {noun}s match{query.trim() ? ` “${query.trim()}”` : ' this filter'}.
         </p>
       )}
 
@@ -149,6 +174,11 @@ export function ExercisesPanel({
                     )}
                   </CardTitle>
                   <CardDescription className="flex items-center gap-4 font-mono text-xs">
+                    {exercise.instrumentId !== null && (
+                      <span className="font-sans">
+                        {instrumentName(instruments, exercise.instrumentId)}
+                      </span>
+                    )}
                     {exercise.allocatedSeconds !== null && (
                       <span className="flex items-center gap-1">
                         <TimerIcon className="size-3.5" />
@@ -204,6 +234,8 @@ export function ExercisesPanel({
       <ExerciseFormDialog
         open={formOpen}
         kind={kind}
+        instruments={instruments}
+        defaultInstrumentId={instrument === ALL ? (instruments[0]?.id ?? 1) : Number(instrument)}
         exercise={editing}
         onOpenChange={setFormOpen}
         onSaved={() => {

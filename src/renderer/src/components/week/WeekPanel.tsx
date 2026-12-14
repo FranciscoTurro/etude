@@ -1,4 +1,5 @@
 import { cn } from 'cn'
+import { PlusIcon } from 'lucide-react'
 import {
   Select,
   SelectContent,
@@ -21,18 +22,15 @@ interface Props {
   onChanged: () => void
 }
 
-const REST = 'rest'
+const REMOVE = 'remove'
 
 export function WeekPanel({ week, days, onChanged }: Props): React.JSX.Element {
   const today = weekdayOf(new Date())
   const byId = new Map(days.map((d) => [d.id, d]))
-  const items = [
-    { value: REST, label: 'Rest' },
-    ...days.map((d) => ({ value: String(d.id), label: d.name }))
-  ]
+  const dayItems = days.map((d) => ({ value: String(d.id), label: d.name }))
 
-  async function assign(weekday: Weekday, value: string | null): Promise<void> {
-    await window.api.week.set(weekday, !value || value === REST ? null : Number(value))
+  async function setBlocks(weekday: Weekday, dayIds: number[]): Promise<void> {
+    await window.api.week.set(weekday, dayIds)
     onChanged()
   }
 
@@ -40,15 +38,20 @@ export function WeekPanel({ week, days, onChanged }: Props): React.JSX.Element {
     <section className="flex shrink-0 flex-col gap-4">
       <header className="flex items-baseline justify-between">
         <h2 className="font-heading text-xl font-semibold tracking-tight">Week</h2>
-        {days.length === 0 && (
+        {days.length === 0 ? (
           <span className="text-sm text-muted-foreground">Create a day to schedule it.</span>
+        ) : (
+          <span className="text-sm text-muted-foreground">
+            Each day on a weekday is a practice block, played in order.
+          </span>
         )}
       </header>
 
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        {week?.map(({ weekday, dayId }) => {
-          const day = dayId === null ? undefined : byId.get(dayId)
+        {week?.map(({ weekday, dayIds }) => {
+          const blocks = dayIds.map((id) => byId.get(id)).filter((d): d is Day => !!d)
           const isToday = weekday === today
+          const total = blocks.reduce((t, d) => t + d.totalSeconds, 0)
           return (
             <li
               key={weekday}
@@ -63,30 +66,75 @@ export function WeekPanel({ week, days, onChanged }: Props): React.JSX.Element {
                 </span>
                 {isToday && <span className="text-xs font-medium text-signal">Today</span>}
               </div>
-              <Select
-                items={items}
-                value={day ? String(day.id) : REST}
-                onValueChange={(v) => assign(weekday, v as string | null)}
-                disabled={days.length === 0}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="w-full min-w-0"
-                  aria-label={`Day for ${WEEKDAY_LABELS[weekday]}`}
-                  title={day?.name ?? 'Rest'}
+
+              {blocks.map((day, i) => (
+                <Select
+                  key={i}
+                  items={[...dayItems, { value: REMOVE, label: 'Remove block' }]}
+                  value={String(day.id)}
+                  onValueChange={(v) => {
+                    const next = [...dayIds]
+                    if (v === REMOVE) next.splice(i, 1)
+                    else if (v) next[i] = Number(v)
+                    setBlocks(weekday, next)
+                  }}
                 >
-                  <SelectValue className="truncate" />
-                </SelectTrigger>
-                <SelectContent>
-                  {items.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
+                  <SelectTrigger
+                    size="sm"
+                    className="w-full min-w-0"
+                    aria-label={`Block ${i + 1} on ${WEEKDAY_LABELS[weekday]}`}
+                    title={day.name}
+                  >
+                    {blocks.length > 1 && (
+                      <span className="font-mono text-xs text-muted-foreground">{i + 1}</span>
+                    )}
+                    <SelectValue className="truncate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dayItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value={REMOVE} className="text-muted-foreground">
+                      Remove block
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <span className={cn('text-xs text-muted-foreground', day && 'font-mono')}>
-                {day ? formatDuration(day.totalSeconds) : 'Rest day'}
+                  </SelectContent>
+                </Select>
+              ))}
+
+              {days.length > 0 && (
+                <Select
+                  items={[
+                    { value: null, label: blocks.length ? 'Add block' : 'Rest' },
+                    ...dayItems
+                  ]}
+                  value={null}
+                  onValueChange={(v) => v && setBlocks(weekday, [...dayIds, Number(v)])}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className={cn(
+                      'w-full min-w-0',
+                      blocks.length > 0 && 'border-dashed text-muted-foreground'
+                    )}
+                    aria-label={`Add a block on ${WEEKDAY_LABELS[weekday]}`}
+                  >
+                    {blocks.length > 0 && <PlusIcon className="size-3.5" />}
+                    <SelectValue className="truncate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dayItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+
+              <span className={cn('text-xs text-muted-foreground', blocks.length && 'font-mono')}>
+                {blocks.length ? formatDuration(total) : 'Rest day'}
               </span>
             </li>
           )

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { cn } from 'cn'
-import { PencilIcon, PlusIcon, TimerIcon, Trash2Icon, MusicIcon } from 'lucide-react'
+import { CopyIcon, PencilIcon, PlusIcon, TimerIcon, Trash2Icon, MusicIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -23,6 +23,7 @@ import {
 import { formatDuration, type Exercise } from '../../../../shared/exercise'
 import type { Day, Slot } from '../../../../shared/day'
 import { WEEKDAY_LABELS, type WeekScheduleEntry } from '../../../../shared/week'
+import type { Instrument } from '../../../../shared/instrument'
 import { DayEditorDialog } from './DayEditorDialog'
 import { Pager, gridStyle, useGridFit, useHeight, usePages } from '@/components/library/paging'
 
@@ -38,33 +39,59 @@ const slotLabel = (slot: Slot): string =>
       : 'No songs yet'
     : slot.exercises.map((e) => e.name).join(' / ')
 
+/** The instruments a day's exercises use, in instrument order (songs go with any). */
+const dayInstruments = (day: Day, instruments: Instrument[]): string[] => {
+  const ids = new Set(day.slots.flatMap((s) => s.exercises.map((e) => e.instrumentId)))
+  return instruments.filter((i) => ids.has(i.id)).map((i) => i.name)
+}
+
 interface Props {
   /** Library section switcher, shown as this panel's title */
   tabs: React.ReactNode
   days: Day[] | null
   week: WeekScheduleEntry[]
+  instruments: Instrument[]
   exercises: Exercise[]
   onChanged: () => void
 }
 
-export function DaysPanel({ tabs, days, week, exercises, onChanged }: Props): React.JSX.Element {
-  // Always two rows, each half the height; as many columns as fit the width.
-  const rows = 2
+export function DaysPanel({
+  tabs,
+  days,
+  week,
+  instruments,
+  exercises,
+  onChanged
+}: Props): React.JSX.Element {
+  // As many columns as fit the width; two rows (each half the height) only once the days
+  // don't fit in one, so a short list gets the full height and isn't cut to "+N more".
   const [gridRef, { cols }] = useGridFit<HTMLUListElement>(280, 1)
+  const rows = (days?.length ?? 0) > cols ? 2 : 1
   const { shown, page, pages, setPage } = usePages(days ?? [], cols * rows)
   // Every card is sized for the longest day (across all pages), so they all match.
   const maxSlots = Math.max(1, ...(days ?? []).map((d) => d.slots.length))
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<Day | null>(null)
+  /** Whether the editor is making a copy of `editing` rather than changing it */
+  const [copying, setCopying] = useState(false)
   const [deleting, setDeleting] = useState<Day | null>(null)
 
   function openCreate(): void {
     setEditing(null)
+    setCopying(false)
     setEditorOpen(true)
   }
 
   function openEdit(day: Day): void {
     setEditing(day)
+    setCopying(false)
+    setEditorOpen(true)
+  }
+
+  /** The editor, as a new day prefilled with this one's name and slots. */
+  function openCopy(day: Day): void {
+    setEditing(day)
+    setCopying(true)
     setEditorOpen(true)
   }
 
@@ -77,7 +104,7 @@ export function DaysPanel({ tabs, days, week, exercises, onChanged }: Props): Re
 
   const canCreate = exercises.length > 0
   const deletingWeekdays = deleting
-    ? week.filter((w) => w.dayId === deleting.id).map((w) => WEEKDAY_LABELS[w.weekday])
+    ? week.filter((w) => w.dayIds.includes(deleting.id)).map((w) => WEEKDAY_LABELS[w.weekday])
     : []
 
   return (
@@ -115,8 +142,10 @@ export function DaysPanel({ tabs, days, week, exercises, onChanged }: Props): Re
           <DayCard
             key={day.id}
             day={day}
+            instruments={instruments}
             maxSlots={maxSlots}
             onEdit={() => openEdit(day)}
+            onCopy={() => openCopy(day)}
             onDelete={() => setDeleting(day)}
           />
         ))}
@@ -125,6 +154,8 @@ export function DaysPanel({ tabs, days, week, exercises, onChanged }: Props): Re
       <DayEditorDialog
         open={editorOpen}
         day={editing}
+        copy={copying}
+        instruments={instruments}
         exercises={exercises}
         onOpenChange={setEditorOpen}
         onSaved={() => {
@@ -139,10 +170,7 @@ export function DaysPanel({ tabs, days, week, exercises, onChanged }: Props): Re
             <AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
               {deletingWeekdays.length > 0 && (
-                <>
-                  {listNames(deletingWeekdays)} will become{' '}
-                  {deletingWeekdays.length === 1 ? 'a rest day' : 'rest days'}.{' '}
-                </>
+                <>It comes off the week on {listNames(deletingWeekdays)}. </>
               )}
               Its exercises are kept, and past sessions keep their history.
             </AlertDialogDescription>
@@ -166,14 +194,18 @@ function listNames(names: string[]): string {
 
 function DayCard({
   day,
+  instruments,
   maxSlots,
   onEdit,
+  onCopy,
   onDelete
 }: {
   day: Day
+  instruments: Instrument[]
   /** Slot count of the longest day: every card reserves room for that many rows */
   maxSlots: number
   onEdit: () => void
+  onCopy: () => void
   onDelete: () => void
 }): React.JSX.Element {
   // All cards share one height: room for the longest day's slots, capped at what fits the grid
@@ -193,7 +225,8 @@ function DayCard({
           <CardTitle className="min-w-0 truncate" title={day.name}>
             {day.name}
           </CardTitle>
-          <CardDescription className="flex items-center gap-4">
+          {/* Wraps instead of squeezing, so the actions next to it always keep their room. */}
+          <CardDescription className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 whitespace-nowrap">
             <span className="flex items-center gap-1 font-mono text-xs">
               <TimerIcon className="size-3.5" />
               {formatDuration(day.totalSeconds)}
@@ -201,10 +234,14 @@ function DayCard({
             <span>
               {day.slots.length} {day.slots.length === 1 ? 'exercise' : 'exercises'}
             </span>
+            <span>{dayInstruments(day, instruments).join(' · ')}</span>
           </CardDescription>
-          <CardAction className="flex gap-1">
+          <CardAction className="flex gap-0.5">
             <Button variant="ghost" size="icon-sm" onClick={onEdit} title="Edit">
               <PencilIcon />
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={onCopy} title="Copy day">
+              <CopyIcon />
             </Button>
             <Button variant="ghost" size="icon-sm" onClick={onDelete} title="Delete">
               <Trash2Icon />

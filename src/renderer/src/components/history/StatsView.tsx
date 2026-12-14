@@ -100,7 +100,7 @@ export function StatsView({ visible }: { visible: boolean }): React.JSX.Element 
         <Heatmap stats={stats} />
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-3">
         <Card title="By weekday" subtitle={`Practice time, ${sinceNote ?? 'all time'}`}>
           <Bars
             rows={stats.byWeekday.map((w) => ({
@@ -118,6 +118,16 @@ export function StatsView({ visible }: { visible: boolean }): React.JSX.Element 
               value: b.sessions,
               text: String(b.sessions),
               hint: `${b.label}: ${plural(b.sessions, 'session')}`
+            }))}
+          />
+        </Card>
+        <Card title="By instrument" subtitle={`Practice time, ${sinceNote ?? 'all time'}`}>
+          <Bars
+            rows={stats.byInstrument.map((i) => ({
+              label: i.name,
+              value: i.practiceSeconds,
+              text: formatHours(i.practiceSeconds),
+              hint: `${i.name}: ${formatHours(i.practiceSeconds)} over ${plural(i.completed, 'exercise')}`
             }))}
           />
         </Card>

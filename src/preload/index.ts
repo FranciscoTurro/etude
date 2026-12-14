@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Exercise, ExerciseInput } from '../shared/exercise'
+import type { Instrument } from '../shared/instrument'
 import type { Day, DayInput } from '../shared/day'
 import type { Weekday, WeekScheduleEntry } from '../shared/week'
 import type { Settings, Theme } from '../shared/settings'
@@ -9,6 +10,9 @@ import type { Stats } from '../shared/stats'
 
 // Custom APIs for renderer
 const api = {
+  instruments: {
+    list: (): Promise<Instrument[]> => ipcRenderer.invoke('instruments:list')
+  },
   exercises: {
     list: (): Promise<Exercise[]> => ipcRenderer.invoke('exercises:list'),
     create: (input: ExerciseInput): Promise<Exercise> =>
@@ -28,9 +32,9 @@ const api = {
   },
   week: {
     get: (): Promise<WeekScheduleEntry[]> => ipcRenderer.invoke('week:get'),
-    /** dayId null = rest day */
-    set: (weekday: Weekday, dayId: number | null): Promise<void> =>
-      ipcRenderer.invoke('week:set', weekday, dayId)
+    /** The weekday's blocks, in order. Empty = rest day. */
+    set: (weekday: Weekday, dayIds: number[]): Promise<void> =>
+      ipcRenderer.invoke('week:set', weekday, dayIds)
   },
   settings: {
     getAll: (): Promise<Settings> => ipcRenderer.invoke('settings:getAll'),
@@ -41,8 +45,13 @@ const api = {
   sessions: {
     /** Resolves to the new session id. */
     start: (dayId: number): Promise<number> => ipcRenderer.invoke('sessions:start', dayId),
-    log: (input: ExerciseLogInput): Promise<void> => ipcRenderer.invoke('sessions:log', input),
+    /** Resolves to the log's id. */
+    log: (input: ExerciseLogInput): Promise<number> => ipcRenderer.invoke('sessions:log', input),
+    /** Takes back the session's latest log and reopens the session. */
+    undoLog: (logId: number): Promise<void> => ipcRenderer.invoke('sessions:undoLog', logId),
     finish: (sessionId: number): Promise<void> => ipcRenderer.invoke('sessions:finish', sessionId),
+    /** Days (blocks) already practiced today. */
+    doneToday: (): Promise<number[]> => ipcRenderer.invoke('sessions:doneToday'),
     /** Tells main which session is running, so closing the window can ask first. */
     setActive: (sessionId: number | null): Promise<void> =>
       ipcRenderer.invoke('sessions:setActive', sessionId)

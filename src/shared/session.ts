@@ -11,6 +11,8 @@ export interface ExerciseLogInput {
   sessionId: number
   exerciseId: number
   exerciseName: string
+  /** What it was played on (for a song, the instrument picked for it). null = not known, e.g. a skipped Song slot. */
+  instrumentId: number | null
   status: LogStatus
   bpm: number | null
   /** Allocated time; for songs, the seconds actually played (null if none/unknown). */

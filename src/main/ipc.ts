@@ -9,6 +9,7 @@ import {
   deleteExercise,
   duplicateExercise,
   listExercises,
+  listInstruments,
   updateExercise
 } from './db/exercises'
 import { deleteDay, listDays, saveDay } from './db/days'
@@ -18,7 +19,14 @@ import { getWeekSchedule, setWeekday } from './db/week'
 import type { Weekday } from '../shared/week'
 import { getSettings, setSetting } from './db/settings'
 import { SETTING, isTheme, type Theme } from '../shared/settings'
-import { abandonOpenSessions, finishSession, logExercise, startSession } from './db/sessions'
+import {
+  abandonOpenSessions,
+  dayIdsDoneToday,
+  finishSession,
+  logExercise,
+  startSession,
+  undoLog
+} from './db/sessions'
 import { setActiveSession } from './activeSession'
 import { getStats } from './db/stats'
 import type { ExerciseLogInput } from '../shared/session'
@@ -30,6 +38,7 @@ import {
 } from './db/history'
 
 export function registerIpc(): void {
+  ipcMain.handle('instruments:list', () => listInstruments())
   ipcMain.handle('exercises:list', () => listExercises())
   ipcMain.handle('exercises:create', (_, input: ExerciseInput) => createExercise(input))
   ipcMain.handle('exercises:update', (_, id: number, input: ExerciseInput) =>
@@ -44,9 +53,7 @@ export function registerIpc(): void {
   ipcMain.handle('days:delete', (_, id: number) => deleteDay(id))
 
   ipcMain.handle('week:get', () => getWeekSchedule())
-  ipcMain.handle('week:set', (_, weekday: Weekday, dayId: number | null) =>
-    setWeekday(weekday, dayId)
-  )
+  ipcMain.handle('week:set', (_, weekday: Weekday, dayIds: number[]) => setWeekday(weekday, dayIds))
 
   ipcMain.handle('settings:getAll', () => getSettings())
   ipcMain.handle('settings:set', (_, key: string, value: string) => setSetting(key, value))
@@ -58,6 +65,8 @@ export function registerIpc(): void {
 
   ipcMain.handle('sessions:start', (_, dayId: number) => startSession(dayId))
   ipcMain.handle('sessions:log', (_, input: ExerciseLogInput) => logExercise(input))
+  ipcMain.handle('sessions:undoLog', (_, logId: number) => undoLog(logId))
+  ipcMain.handle('sessions:doneToday', () => dayIdsDoneToday())
   ipcMain.handle('sessions:finish', (_, sessionId: number) => finishSession(sessionId))
   ipcMain.handle('sessions:setActive', (_, sessionId: number | null) => setActiveSession(sessionId))
 

@@ -4,6 +4,7 @@ import { WeekPanel } from '@/components/week/WeekPanel'
 import { ExercisesPanel } from '@/components/exercises/ExercisesPanel'
 import { DaysPanel } from '@/components/days/DaysPanel'
 import type { Exercise } from '../../../../shared/exercise'
+import type { Instrument } from '../../../../shared/instrument'
 import type { Day } from '../../../../shared/day'
 import type { WeekScheduleEntry } from '../../../../shared/week'
 
@@ -15,6 +16,7 @@ const SECTIONS = [
 ] as const
 
 interface Props {
+  instruments: Instrument[]
   exercises: Exercise[] | null
   days: Day[] | null
   week: WeekScheduleEntry[] | null
@@ -22,7 +24,13 @@ interface Props {
 }
 
 /** Week strip on top; below it, days, exercises or songs as a paged grid that never scrolls. */
-export function LibraryScreen({ exercises, days, week, onChanged }: Props): React.JSX.Element {
+export function LibraryScreen({
+  instruments,
+  exercises,
+  days,
+  week,
+  onChanged
+}: Props): React.JSX.Element {
   const [section, setSection] = useState<Section>('days')
   const [plain, songs] = useMemo(
     () =>
@@ -38,7 +46,7 @@ export function LibraryScreen({ exercises, days, week, onChanged }: Props): Reac
   // Song slots list every song as an alternative, so this covers songs too.
   const scheduledIds = useMemo(() => {
     if (!days || !week) return null
-    const onCalendar = new Set(week.map((w) => w.dayId))
+    const onCalendar = new Set(week.flatMap((w) => w.dayIds))
     return new Set(
       days
         .filter((d) => onCalendar.has(d.id))
@@ -58,6 +66,7 @@ export function LibraryScreen({ exercises, days, week, onChanged }: Props): Reac
           tabs={tabs}
           days={days}
           week={week ?? []}
+          instruments={instruments}
           exercises={plain ?? []}
           onChanged={onChanged}
         />
@@ -66,6 +75,7 @@ export function LibraryScreen({ exercises, days, week, onChanged }: Props): Reac
           key={section}
           kind={section === 'songs' ? 'song' : 'exercise'}
           tabs={tabs}
+          instruments={instruments}
           exercises={section === 'songs' ? songs : plain}
           scheduledIds={scheduledIds}
           onChanged={onChanged}

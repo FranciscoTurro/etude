@@ -9,6 +9,7 @@ import { LibraryScreen } from '@/components/library/LibraryScreen'
 import { PracticeScreen } from '@/components/practice/PracticeScreen'
 import { HistoryScreen } from '@/components/history/HistoryScreen'
 import type { Exercise } from '../../shared/exercise'
+import type { Instrument } from '../../shared/instrument'
 import type { Day } from '../../shared/day'
 import type { WeekScheduleEntry } from '../../shared/week'
 import type { Settings } from '../../shared/settings'
@@ -23,6 +24,7 @@ const TABS = [
 function App(): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('practice')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [instruments, setInstruments] = useState<Instrument[]>([])
   const [exercises, setExercises] = useState<Exercise[] | null>(null)
   const [days, setDays] = useState<Day[] | null>(null)
   const [week, setWeek] = useState<WeekScheduleEntry[] | null>(null)
@@ -31,12 +33,14 @@ function App(): React.JSX.Element {
   // Changes ripple (exercise edits change days, deleting a day frees weekdays,
   // finishing a session moves the alternative rotation), so everything reloads together.
   const refresh = useCallback(async () => {
-    const [e, d, w, s] = await Promise.all([
+    const [i, e, d, w, s] = await Promise.all([
+      window.api.instruments.list(),
       window.api.exercises.list(),
       window.api.days.list(),
       window.api.week.get(),
       window.api.settings.getAll()
     ])
+    setInstruments(i)
     setExercises(e)
     setDays(d)
     setWeek(w)
@@ -83,6 +87,7 @@ function App(): React.JSX.Element {
         <PracticeScreen
           days={days}
           week={week}
+          instruments={instruments}
           settings={settings}
           visible={tab === 'practice'}
           onGoToLibrary={() => setTab('library')}
@@ -92,7 +97,13 @@ function App(): React.JSX.Element {
 
       {/* Library never scrolls: it pages its grids to fit the window. */}
       <main className={cn('min-h-0 flex-1 overflow-hidden', tab !== 'library' && 'hidden')}>
-        <LibraryScreen exercises={exercises} days={days} week={week} onChanged={refresh} />
+        <LibraryScreen
+          instruments={instruments}
+          exercises={exercises}
+          days={days}
+          week={week}
+          onChanged={refresh}
+        />
       </main>
 
       {/* History manages its own scrolling: the graph pane stays put, the sessions pane scrolls. */}
