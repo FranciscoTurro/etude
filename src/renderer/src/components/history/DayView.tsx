@@ -130,7 +130,9 @@ export function DayView({ visible }: { visible: boolean }): React.JSX.Element {
         {date !== null && <PracticeCalendar date={date} dates={dateList} onSelect={setSelected} />}
       </section>
 
-      <section className="flex min-h-0 min-w-0 flex-col gap-6 overflow-y-auto p-6 xl:px-8">
+      {/* shrink-0 on the children: the session cards clip (overflow-hidden), so as flex items
+          they'd squeeze to fit the screen instead of making this column scroll. */}
+      <section className="flex min-h-0 min-w-0 flex-col gap-6 overflow-y-auto p-6 *:shrink-0 xl:px-8">
         {date !== null && sessions && (
           <>
             <h2 className="font-heading text-xl font-semibold tracking-tight">
