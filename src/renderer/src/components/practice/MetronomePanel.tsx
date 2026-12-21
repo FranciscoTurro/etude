@@ -15,6 +15,8 @@ interface Props {
   onToggle: () => void
   /** Bumps on every click. */
   beat: number
+  /** Set when the BPM differs from the exercise's starting BPM: offers to make it the new one. */
+  onSaveAsStart?: () => void
 }
 
 export const clampBpm = (n: number): number => Math.min(400, Math.max(20, Math.round(n)))
@@ -100,6 +102,16 @@ export function MetronomePanel(props: Props): React.JSX.Element {
           <span className="text-sm text-muted-foreground">BPM</span>
         </div>
         {!fromExercise && <span className="text-xs text-muted-foreground">Not logged</span>}
+        {fromExercise && props.onSaveAsStart && (
+          <button
+            type="button"
+            onClick={props.onSaveAsStart}
+            className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            title="Next time this exercise starts at this tempo"
+          >
+            Make {bpmText} the starting BPM
+          </button>
+        )}
       </div>
     </div>
   )

@@ -4,6 +4,7 @@ import {
   validateExerciseInput,
   type Exercise,
   type ExerciseInput,
+  type ExercisePatch,
   type ExerciseKind
 } from '../../shared/exercise'
 
@@ -74,6 +75,19 @@ export function updateExercise(id: number, input: ExerciseInput): Exercise {
     )
     .run(e.instrumentId, e.name, e.description, e.bpm, e.allocatedSeconds, id)
   return get(id)
+}
+
+/** Changes just the observations and/or BPM, keeping everything else as it is. */
+export function patchExercise(id: number, patch: ExercisePatch): Exercise {
+  const cur = get(id)
+  return updateExercise(id, {
+    kind: cur.kind,
+    instrumentId: cur.instrumentId,
+    name: cur.name,
+    description: patch.description ?? cur.description,
+    bpm: patch.bpm !== undefined ? patch.bpm : cur.bpm,
+    allocatedSeconds: cur.allocatedSeconds
+  })
 }
 
 /** New id, no history, no day slots. */

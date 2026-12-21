@@ -38,7 +38,8 @@ import { AudioPanel } from './AudioPanel'
 import { Segmented } from '@/components/common/Segmented'
 import { MetronomePanel } from './MetronomePanel'
 import { SongPicker } from './SongPicker'
-import { formatDuration, formatMaybeDuration } from '../../../../shared/exercise'
+import { ExerciseNotes } from './ExerciseNotes'
+import { formatDuration, formatMaybeDuration, type Exercise } from '../../../../shared/exercise'
 import type { Day, Slot, SlotExercise } from '../../../../shared/day'
 import { SONG_PLAYING_ID, SONG_PLAYING_NAME, type LogStatus } from '../../../../shared/session'
 import { WEEKDAY_LABELS, weekdayOf, type WeekScheduleEntry } from '../../../../shared/week'
@@ -79,7 +80,10 @@ interface LastLog {
   resume: boolean
 }
 
-/** A running practice: the day is frozen at start, so edits made meanwhile don't apply. */
+/**
+ * A running practice: the day is frozen at start, so edits made meanwhile don't apply.
+ * The exception is observations and starting BPM edited from this screen.
+ */
 interface Run {
   sessionId: number
   day: Day
@@ -266,6 +270,39 @@ export function PracticeScreen({
         () => window.api.settings.set(SETTING.metronomeBpm, String(Math.round(n))),
         400
       )
+    }
+  }
+
+  // ---- edits from this screen ----
+  /** Observations / starting BPM saved from here: shown at once, even in a running session. */
+  function applyExerciseEdit(updated: Exercise): void {
+    const patch = (d: Day): Day => ({
+      ...d,
+      slots: d.slots.map((s) => ({
+        ...s,
+        exercises: s.exercises.map((e) =>
+          e.id === updated.id ? { ...e, description: updated.description, bpm: updated.bpm } : e
+        )
+      }))
+    })
+    setRun((r) => (r ? { ...r, day: patch(r.day) } : r))
+    onChanged() // the library, and the day once this session is over
+  }
+  /** The tempo being played, as the exercise's new starting point. */
+  const typedBpm = Number(bpmValue)
+  const canSaveStartBpm =
+    !!picked &&
+    picked.bpm !== null &&
+    Number.isInteger(typedBpm) &&
+    typedBpm > 0 &&
+    typedBpm <= 400 &&
+    typedBpm !== picked.bpm
+  async function saveStartBpm(): Promise<void> {
+    if (!picked || !canSaveStartBpm) return
+    try {
+      applyExerciseEdit(await window.api.exercises.patch(picked.id, { bpm: typedBpm }))
+    } catch (err) {
+      setSessionError(`Couldn't save the starting BPM: ${errorText(err)}`)
     }
   }
 
@@ -900,6 +937,7 @@ export function PracticeScreen({
                     running={metronomeEnabled && metronomeOn}
                     onToggle={() => setMetronomeOn((on) => !on)}
                     beat={beat}
+                    onSaveAsStart={canSaveStartBpm ? saveStartBpm : undefined}
                   />
                 </div>
               </footer>
@@ -1019,27 +1057,11 @@ export function PracticeScreen({
               </ol>
             </section>
 
-            <section className="flex flex-col gap-2 rounded-[calc(var(--radius)*2)] bg-primary p-6 text-primary-foreground md:min-h-0 md:shrink-0 md:basis-[30%] dark:bg-card dark:text-card-foreground dark:shadow-paper">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-sm font-medium opacity-70">Observations</h2>
-                {picked && (
-                  <span className="min-w-0 truncate text-sm opacity-70" title={picked.name}>
-                    {picked.name}
-                  </span>
-                )}
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto text-lg leading-relaxed whitespace-pre-wrap xl:text-xl">
-                {!picked ? (
-                  <span className="opacity-70">
-                    {phase === 'done' ? 'Session complete.' : 'No exercise selected.'}
-                  </span>
-                ) : picked.description ? (
-                  picked.description
-                ) : (
-                  <span className="opacity-70">No observations for this exercise.</span>
-                )}
-              </div>
-            </section>
+            <ExerciseNotes
+              exercise={picked ?? null}
+              emptyText={phase === 'done' ? 'Session complete.' : 'No exercise selected.'}
+              onSaved={applyExerciseEdit}
+            />
           </div>
         )}
       </div>

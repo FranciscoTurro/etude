@@ -25,6 +25,13 @@ export interface ExerciseInput {
   allocatedSeconds: number | null
 }
 
+/** An edit made from the practice screen: only what can change mid-practice. */
+export interface ExercisePatch {
+  description?: string
+  /** null clears it (the exercise then has no BPM to log). */
+  bpm?: number | null
+}
+
 export type ExerciseInputErrors = Partial<Record<keyof ExerciseInput, string>>
 
 /** Shared by the form (for messages) and the main process (as the real gate). */

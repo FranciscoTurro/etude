@@ -51,8 +51,10 @@ function createWindow(): void {
     if (isWebUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
-  // The window only ever shows the app itself; reloads don't go through will-navigate.
+  // The window only ever shows the app itself. A renderer-side location.reload() does
+  // fire will-navigate (to the current URL), so that one is let through: import relies on it.
   mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (url === mainWindow.webContents.getURL()) return
     e.preventDefault()
     if (isWebUrl(url)) void shell.openExternal(url)
   })

@@ -10,10 +10,11 @@ import {
   duplicateExercise,
   listExercises,
   listInstruments,
+  patchExercise,
   updateExercise
 } from './db/exercises'
 import { deleteDay, listDays, saveDay } from './db/days'
-import type { ExerciseInput } from '../shared/exercise'
+import type { ExerciseInput, ExercisePatch } from '../shared/exercise'
 import type { DayInput } from '../shared/day'
 import { getWeekSchedule, setWeekday } from './db/week'
 import type { Weekday } from '../shared/week'
@@ -43,6 +44,9 @@ export function registerIpc(): void {
   ipcMain.handle('exercises:create', (_, input: ExerciseInput) => createExercise(input))
   ipcMain.handle('exercises:update', (_, id: number, input: ExerciseInput) =>
     updateExercise(id, input)
+  )
+  ipcMain.handle('exercises:patch', (_, id: number, patch: ExercisePatch) =>
+    patchExercise(id, patch)
   )
   ipcMain.handle('exercises:duplicate', (_, id: number) => duplicateExercise(id))
   ipcMain.handle('exercises:daysUsing', (_, id: number) => daysUsingExercise(id))

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Exercise, ExerciseInput } from '../shared/exercise'
+import type { Exercise, ExerciseInput, ExercisePatch } from '../shared/exercise'
 import type { Instrument } from '../shared/instrument'
 import type { Day, DayInput } from '../shared/day'
 import type { Weekday, WeekScheduleEntry } from '../shared/week'
@@ -19,6 +19,9 @@ const api = {
       ipcRenderer.invoke('exercises:create', input),
     update: (id: number, input: ExerciseInput): Promise<Exercise> =>
       ipcRenderer.invoke('exercises:update', id, input),
+    /** Just observations and/or BPM (edited from the practice screen). */
+    patch: (id: number, patch: ExercisePatch): Promise<Exercise> =>
+      ipcRenderer.invoke('exercises:patch', id, patch),
     duplicate: (id: number): Promise<Exercise> => ipcRenderer.invoke('exercises:duplicate', id),
     daysUsing: (id: number): Promise<string[]> => ipcRenderer.invoke('exercises:daysUsing', id),
     delete: (id: number): Promise<void> => ipcRenderer.invoke('exercises:delete', id)
