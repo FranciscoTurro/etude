@@ -79,6 +79,7 @@ async function launch(dir) {
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
       '--disable-background-timer-throttling',
+      '--mute-audio',
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream'
     ],
@@ -125,8 +126,8 @@ const FIXTURES = (weekday) => `
     VALUES (2, 1, 'G1', 'completed', 75, 60, 9, '2026-01-02T10:05:00.000Z');
 `
 
-/** Today suggests GtrA, then BassI. */
-export async function openApp() {
+/** Today suggests GtrA, then BassI, unless given other data: SQL for today's weekday. */
+export async function openApp(data = FIXTURES) {
   const dir = mkdtempSync(join(tmpdir(), 'etude-test-'))
   const withDb = (use) => {
     const db = new DatabaseSync(join(dir, 'etude.db'))
@@ -143,7 +144,7 @@ export async function openApp() {
   const first = await launch(dir)
   first.proc.kill()
   await first.exited
-  exec(FIXTURES(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()]))
+  exec(data(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()]))
   const { proc, exited, page, main } = await launch(dir)
 
   const text = () => page.evaluate('document.body.innerText')

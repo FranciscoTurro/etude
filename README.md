@@ -29,7 +29,7 @@ It logs every session, so you can also see whether the tempos are going up. Ever
 
 ### Plan
 
-- **Exercises and songs.** Exercises have a set duration. Songs are untimed: the clock counts up until you hit Done.
+- **Exercises and songs.** Exercises have a set duration. Songs are untimed: the clock counts up until you hit Finish.
 - **Days.** A day is an ordered list of slots, built by dragging things around.
 - **Alternatives.** Put several exercises in one slot and it comes up with the one you've done least recently.
 - **Song slots.** A song slot rotates through every song you have, so new ones join automatically. You can also search for a specific one.
@@ -115,6 +115,7 @@ src/
   preload/    The API the UI gets to call
   renderer/   The React app: practice, library and history screens
   shared/     Types and validation used by both sides
+tests/        End-to-end tests that drive the built app
 ```
 
 The mic level and the metronome both use the Web Audio API. Metronome clicks are scheduled on the audio clock rather than with timers, so the beat shouldn't drift.
