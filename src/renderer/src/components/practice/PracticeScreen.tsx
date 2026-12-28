@@ -38,11 +38,22 @@ import { AudioPanel } from './AudioPanel'
 import { Segmented } from '@/components/common/Segmented'
 import { MetronomePanel } from './MetronomePanel'
 import { SongPicker } from './SongPicker'
+import { SwapPicker } from './SwapPicker'
 import { ExerciseNotes } from './ExerciseNotes'
 import { formatDuration, formatMaybeDuration, type Exercise } from '../../../../shared/exercise'
 import type { Day, Slot, SlotExercise } from '../../../../shared/day'
-import { SONG_PLAYING_ID, SONG_PLAYING_NAME, type LogStatus } from '../../../../shared/session'
-import { WEEKDAY_LABELS, weekdayOf, type WeekScheduleEntry } from '../../../../shared/week'
+import {
+  SONG_PLAYING_ID,
+  SONG_PLAYING_NAME,
+  shouldAskToRecord,
+  type LogStatus
+} from '../../../../shared/session'
+import {
+  WEEKDAY_LABELS,
+  remainingSuggestions,
+  weekdayOf,
+  type WeekScheduleEntry
+} from '../../../../shared/week'
 import { instrumentName, type Instrument } from '../../../../shared/instrument'
 import {
   DEFAULT_METRONOME_BPM,
@@ -55,6 +66,7 @@ import {
 } from '../../../../shared/settings'
 
 interface Props {
+  exercises: Exercise[] | null
   days: Day[] | null
   week: WeekScheduleEntry[] | null
   instruments: Instrument[]
@@ -86,17 +98,50 @@ interface LastLog {
  */
 interface Run {
   sessionId: number
+  /** As saved: swaps are kept apart and applied on top */
   day: Day
+}
+
+/** Something else played in a slot, just this time. The saved day doesn't change. */
+interface Swap {
+  slot: Slot
+  /** For songs: what it's played on, starting with the instrument of what it replaced */
+  songInstrumentId: number | null
 }
 
 type Phase = 'queued' | 'running' | 'done'
 
 const NO_DAY = 'none'
 
+const toSlotExercise = (e: Exercise): SlotExercise => ({
+  id: e.id,
+  instrumentId: e.instrumentId,
+  name: e.name,
+  description: e.description,
+  bpm: e.bpm,
+  allocatedSeconds: e.allocatedSeconds
+})
+
+/** The slot a swapped-in exercise gets. A song gets a Song slot, so the song can still be changed. */
+const slotFor = (e: Exercise, all: Exercise[]): Slot => ({
+  song: e.kind === 'song',
+  exercises: (e.kind === 'song' ? all.filter((x) => x.kind === 'song') : [e]).map(toSlotExercise),
+  preselectedId: e.id
+})
+
+const slotName = (s: Slot): string => (s.song ? 'Song' : s.exercises.map((e) => e.name).join(' / '))
+
 const preselected = (slot: Slot): SlotExercise =>
   slot.exercises.find((e) => e.id === slot.preselectedId) ?? slot.exercises[0]
 
+type Results = Record<number, { status: LogStatus; exerciseId: number }>
+const countOf = (results: Results, status: LogStatus): number =>
+  Object.values(results).filter((r) => r.status === status).length
+const mostlyUndone = (results: Results, total: number): boolean =>
+  shouldAskToRecord(countOf(results, 'completed'), countOf(results, 'skipped'), total)
+
 export function PracticeScreen({
+  exercises,
   days,
   week,
   instruments,
@@ -107,7 +152,7 @@ export function PracticeScreen({
 }: Props): React.JSX.Element {
   // ---- which day ----
   const today = weekdayOf(new Date())
-  // Today's blocks, in order. The first one not practiced yet today is queued.
+  // The days suggested for today, in order.
   const blocks = useMemo(
     () =>
       (week?.find((w) => w.weekday === today)?.dayIds ?? [])
@@ -115,14 +160,19 @@ export function PracticeScreen({
         .filter((d): d is Day => !!d),
     [week, days, today]
   )
-  const [doneToday, setDoneToday] = useState<number[]>([])
-  const reloadDone = (): Promise<void> => window.api.sessions.doneToday().then(setDoneToday)
+  const [doneIds, setDoneIds] = useState<number[]>([])
+  const doneToday = useMemo(
+    () => doneIds.map((id) => days?.find((d) => d.id === id)).filter((d): d is Day => !!d),
+    [doneIds, days]
+  )
+  /** What's still suggested, after whatever was practiced today (suggested or not). */
+  const suggested = useMemo(() => remainingSuggestions(blocks, doneToday), [blocks, doneToday])
+  const reloadDone = (): Promise<void> => window.api.sessions.doneToday().then(setDoneIds)
   useEffect(() => {
     if (visible) reloadDone()
   }, [visible])
-  const scheduledId = (blocks.find((b) => !doneToday.includes(b.id)) ?? blocks[0])?.id ?? null
-  const [chosenId, setChosenId] = useState<number | null | undefined>(undefined) // undefined = follow schedule
-  const selectedId = chosenId === undefined ? scheduledId : chosenId
+  const [chosenId, setChosenId] = useState<number | null | undefined>(undefined) // undefined = follow suggestions
+  const selectedId = chosenId === undefined ? (suggested[0]?.id ?? null) : chosenId
   // A Song slot is empty while there are no songs; there's nothing to play there.
   const liveDay = useMemo(() => {
     const d = days?.find((d) => d.id === selectedId)
@@ -133,15 +183,42 @@ export function PracticeScreen({
   const [run, setRun] = useState<Run | null>(null)
   const [index, setIndex] = useState(0)
   const [phase, setPhase] = useState<Phase>('queued')
-  const [results, setResults] = useState<Record<number, { status: LogStatus; exerciseId: number }>>(
-    {}
-  )
+  const [results, setResults] = useState<Results>({})
   const [pickedId, setPickedId] = useState<number | null>(null)
   const [bpmText, setBpmText] = useState<string | null>(null) // null = exercise default
   const [confirmEnd, setConfirmEnd] = useState(false)
+  /** The day was completed, but mostly by skipping: ask whether it counts. */
+  const [askRecord, setAskRecord] = useState(false)
   const [lastLog, setLastLog] = useState<LastLog | null>(null)
 
-  const day = run?.day ?? liveDay
+  // ---- swaps ----
+  const [swaps, setSwaps] = useState<Record<number, Swap>>({}) // by slot index
+  const preset = run?.day ?? liveDay
+  const day = useMemo(
+    () => preset && { ...preset, slots: preset.slots.map((s, i) => swaps[i]?.slot ?? s) },
+    [preset, swaps]
+  )
+  // Before starting, the day can still change under the swaps: another day or other slots
+  // drop them, and edited (or deleted) exercises are picked up.
+  const started = run !== null
+  const structure = liveDay
+    ? `${liveDay.id}:${liveDay.slots.map((s) => (s.song ? 'song' : s.exercises.map((e) => e.id).join('/')))}`
+    : ''
+  useEffect(() => {
+    if (!started) setSwaps({})
+  }, [structure, started])
+  useEffect(() => {
+    if (started || !exercises) return
+    setSwaps((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).flatMap(([i, s]) => {
+          const e = exercises.find((x) => x.id === s.slot.preselectedId)
+          return e ? [[i, { ...s, slot: slotFor(e, exercises) }]] : []
+        })
+      )
+    )
+  }, [exercises, started])
+
   const slot = phase === 'done' ? undefined : day?.slots[index]
   const picked = slot
     ? (slot.exercises.find((e) => e.id === pickedId) ?? preselected(slot))
@@ -175,13 +252,18 @@ export function PracticeScreen({
   // It starts on whatever the last song was played on.
   const [songInstrumentDraft, setSongInstrumentDraft] = useState<number | null>(null)
   const savedSongInstrument = Number(settings?.[SETTING.songInstrumentId])
-  const songInstrumentId =
-    songInstrumentDraft ??
-    (instruments.some((i) => i.id === savedSongInstrument)
-      ? savedSongInstrument
-      : (instruments[0]?.id ?? null))
+  const songInstrumentFor = (i: number): number | null =>
+    [swaps[i]?.songInstrumentId, songInstrumentDraft, savedSongInstrument].find((id) =>
+      instruments.some((x) => x.id === id)
+    ) ??
+    instruments[0]?.id ??
+    null
+  const songInstrumentId = songInstrumentFor(index)
   function changeSongInstrument(id: number): void {
     setSongInstrumentDraft(id)
+    setSwaps((prev) =>
+      prev[index] ? { ...prev, [index]: { ...prev[index], songInstrumentId: id } } : prev
+    )
     window.api.settings.set(SETTING.songInstrumentId, String(id))
   }
   /** What the current exercise or song is played on. */
@@ -276,16 +358,16 @@ export function PracticeScreen({
   // ---- edits from this screen ----
   /** Observations / starting BPM saved from here: shown at once, even in a running session. */
   function applyExerciseEdit(updated: Exercise): void {
-    const patch = (d: Day): Day => ({
-      ...d,
-      slots: d.slots.map((s) => ({
-        ...s,
-        exercises: s.exercises.map((e) =>
-          e.id === updated.id ? { ...e, description: updated.description, bpm: updated.bpm } : e
-        )
-      }))
+    const patch = (s: Slot): Slot => ({
+      ...s,
+      exercises: s.exercises.map((e) =>
+        e.id === updated.id ? { ...e, description: updated.description, bpm: updated.bpm } : e
+      )
     })
-    setRun((r) => (r ? { ...r, day: patch(r.day) } : r))
+    setRun((r) => (r ? { ...r, day: { ...r.day, slots: r.day.slots.map(patch) } } : r))
+    setSwaps((prev) =>
+      Object.fromEntries(Object.entries(prev).map(([i, s]) => [i, { ...s, slot: patch(s.slot) }]))
+    )
     onChanged() // the library, and the day once this session is over
   }
   /** The tempo being played, as the exercise's new starting point. */
@@ -304,6 +386,14 @@ export function PracticeScreen({
     } catch (err) {
       setSessionError(`Couldn't save the starting BPM: ${errorText(err)}`)
     }
+  }
+
+  /** What a slot shows: what was played, else what's picked or preselected. */
+  function choiceFor(i: number, s: Slot): SlotExercise {
+    return (
+      s.exercises.find((e) => e.id === results[i]?.exerciseId) ??
+      (i === index && picked ? picked : preselected(s))
+    )
   }
 
   // ---- actions ----
@@ -344,6 +434,25 @@ export function PracticeScreen({
     } finally {
       busy.current = false
     }
+  }
+
+  /** Plays something else in a slot that isn't logged yet, just this time. null = the original. */
+  function swapSlot(i: number, exercise: Exercise | null): void {
+    if (busy.current || results[i] || !day) return
+    const songInstrumentId = choiceFor(i, day.slots[i]).instrumentId ?? songInstrumentFor(i)
+    setSwaps((prev) => {
+      const next = { ...prev }
+      if (exercise) next[i] = { slot: slotFor(exercise, exercises ?? []), songInstrumentId }
+      else delete next[i]
+      return next
+    })
+    if (i !== index) return
+    // Whatever was in progress there is dropped, not logged.
+    setPickedId(null)
+    setBpmText(null)
+    setMetronomeOn(false)
+    resetClock()
+    setPhase('queued')
   }
 
   /** Logs the current slot and queues the next one (or finishes the session). */
@@ -401,15 +510,17 @@ export function PracticeScreen({
         elapsedMs: elapsed,
         resume: phase === 'running' && !timeUp
       })
-      setResults((prev) => ({ ...prev, [index]: { status, exerciseId: ex.id } }))
+      const nextResults = { ...results, [index]: { status, exerciseId: ex.id } }
+      setResults(nextResults)
       setPickedId(null)
       setBpmText(null)
       setMetronomeOn(false)
       resetClock()
       if (index + 1 >= r.day.slots.length) {
         await window.api.sessions.finish(r.sessionId)
+        await reloadDone().catch(() => {}) // before "done", which offers what's still suggested
         setPhase('done')
-        reloadDone()
+        setAskRecord(mostlyUndone(nextResults, r.day.slots.length))
         onChanged()
       } else {
         setIndex(index + 1)
@@ -461,10 +572,14 @@ export function PracticeScreen({
     }
   }
 
-  /** Back to the queue. `next` picks what's queued (default: follow today's blocks). */
-  async function endSession(next?: number): Promise<void> {
+  /**
+   * Back to the queue. `next` picks what's queued (default: follow today's suggestions).
+   * `discard` deletes the session instead of recording it.
+   */
+  async function endSession(next?: number | null, discard = false): Promise<void> {
     try {
-      if (run && phase !== 'done') await window.api.sessions.finish(run.sessionId)
+      if (run && discard) await window.api.sessions.discard(run.sessionId)
+      else if (run && phase !== 'done') await window.api.sessions.finish(run.sessionId)
     } catch (err) {
       setSessionError(`Couldn't end the session: ${errorText(err)}`)
       return
@@ -474,6 +589,8 @@ export function PracticeScreen({
     setIndex(0)
     setPhase('queued')
     setResults({})
+    setSwaps({})
+    setAskRecord(false)
     setLastLog(null)
     setPickedId(null)
     setBpmText(null)
@@ -484,6 +601,15 @@ export function PracticeScreen({
     setChosenId(next)
     await reloadDone()
     onChanged()
+  }
+
+  /** From the header: before starting, or once a session is complete. */
+  function chooseDay(id: number | null): void {
+    if (run) return void endSession(id)
+    setChosenId(id)
+    setSwaps({})
+    setPickedId(null)
+    setBpmText(null)
   }
 
   // The clock only advances while there's sound (or within the hold after it).
@@ -533,9 +659,10 @@ export function PracticeScreen({
 
   // Main asks before the window closes while this is set.
   const activeSessionId = run && phase !== 'done' ? run.sessionId : null
+  const mostlyUndoneNow = mostlyUndone(results, day?.slots.length ?? 0)
   useEffect(() => {
-    window.api.sessions.setActive(activeSessionId)
-  }, [activeSessionId])
+    window.api.sessions.setActive(activeSessionId, mostlyUndoneNow)
+  }, [activeSessionId, mostlyUndoneNow])
 
   // Space: play when queued, pause/resume while running.
   const spaceRef = useRef<() => void>(() => {})
@@ -612,12 +739,9 @@ export function PracticeScreen({
       ? Math.floor(elapsedMs / 1000)
       : Math.ceil(Math.max(0, allocatedMs - elapsedMs) / 1000)
   const dayItems = [
-    { value: NO_DAY, label: 'Rest day' },
+    { value: NO_DAY, label: 'No day' },
     ...(days ?? []).map((d) => ({ value: String(d.id), label: d.name }))
   ]
-  const choiceFor = (i: number, s: Slot): SlotExercise =>
-    s.exercises.find((e) => e.id === results[i]?.exerciseId) ??
-    (i === index && picked ? picked : preselected(s))
   const totalSeconds =
     day?.slots.reduce((sum, s, i) => sum + (choiceFor(i, s).allocatedSeconds ?? 0), 0) ?? 0
   const hasSongs = !!day?.slots.some((s) => s.song)
@@ -628,11 +752,26 @@ export function PracticeScreen({
       0
     ) ?? 0) - (untimed ? 0 : Math.floor(elapsedMs / 1000))
 
-  // After a block: the next one today that hasn't been practiced.
-  const nextBlock =
-    phase === 'done' && day
-      ? blocks.find((b) => b.id !== day.id && !doneToday.includes(b.id))
-      : undefined
+  // After a session: what's still suggested for today.
+  const nextBlock = phase === 'done' ? suggested[0] : undefined
+  const dayLocked = run !== null && phase !== 'done'
+  const doneDays = [...new Set(doneToday)]
+  const swapButton = (i: number, s: Slot, className?: string): React.JSX.Element | null => {
+    if (phase === 'done' || results[i] || !exercises || !preset) return null
+    const current = choiceFor(i, s)
+    const instrumentId = current.instrumentId ?? songInstrumentFor(i)
+    return (
+      <SwapPicker
+        exercises={exercises}
+        current={current}
+        instrumentId={instrumentId}
+        instrumentName={instrumentName(instruments, instrumentId)}
+        original={swaps[i] ? slotName(preset.slots[i]) : null}
+        onSwap={(e) => swapSlot(i, e)}
+        className={className}
+      />
+    )
+  }
   // Instruments only need pointing out when the day mixes them.
   const mixed =
     new Set(day?.slots.flatMap((s) => (s.song ? [] : s.exercises.map((e) => e.instrumentId))))
@@ -659,65 +798,51 @@ export function PracticeScreen({
             <header className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <span>{WEEKDAY_LABELS[today]} –</span>
-                {blocks.length === 0 ? (
+                {blocks.length === 0 && doneDays.length === 0 && (
                   <span className="font-semibold text-foreground">Rest day</span>
-                ) : (
-                  blocks.map((b, i) => {
-                    const done = doneToday.includes(b.id)
-                    const current = day?.id === b.id
-                    return (
-                      <button
-                        key={i}
-                        type="button"
-                        disabled={!!run}
-                        onClick={() => {
-                          setChosenId(b.id)
-                          setPickedId(null)
-                          setBpmText(null)
-                        }}
-                        title={
-                          done ? `${b.name}: practiced today` : run ? b.name : `Practice ${b.name}`
-                        }
-                        className={cn(
-                          'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 transition-colors enabled:hover:bg-muted disabled:cursor-default',
-                          current && 'bg-muted font-semibold text-foreground',
-                          done && !current && 'line-through decoration-muted-foreground/60'
-                        )}
-                      >
-                        {done && <CheckIcon className="size-3.5 text-signal" aria-hidden />}
-                        {b.name}
-                      </button>
-                    )
-                  })
                 )}
+                {doneDays.map((d) => (
+                  <DayChip
+                    key={d.id}
+                    day={d}
+                    done
+                    current={day?.id === d.id}
+                    locked={dayLocked}
+                    onChoose={chooseDay}
+                  />
+                ))}
+                {suggested.length > 0 && <span>Suggested:</span>}
+                {suggested.map((d, i) => (
+                  <DayChip
+                    key={i}
+                    day={d}
+                    current={day?.id === d.id}
+                    locked={dayLocked}
+                    onChoose={chooseDay}
+                  />
+                ))}
               </div>
               {run && phase !== 'done' ? (
                 <Button variant="secondary" size="sm" onClick={() => setConfirmEnd(true)}>
                   <SquareIcon /> End session
                 </Button>
               ) : (
-                !run && (
-                  <Select
-                    items={dayItems}
-                    value={selectedId === null ? NO_DAY : String(selectedId)}
-                    onValueChange={(v) => {
-                      setChosenId(v === NO_DAY || v === null ? null : Number(v))
-                      setPickedId(null)
-                      setBpmText(null)
-                    }}
-                  >
-                    <SelectTrigger className="w-52" aria-label="Day to practice">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {dayItems.map((i) => (
-                        <SelectItem key={i.value} value={i.value}>
-                          {i.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )
+                <Select
+                  items={dayItems}
+                  value={day ? String(day.id) : NO_DAY}
+                  onValueChange={(v) => chooseDay(v === NO_DAY || v === null ? null : Number(v))}
+                >
+                  <SelectTrigger className="w-52" aria-label="Day to practice">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dayItems.map((i) => (
+                      <SelectItem key={i.value} value={i.value}>
+                        {i.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
             </header>
 
@@ -728,15 +853,14 @@ export function PracticeScreen({
                   <div>
                     <h2 className="text-3xl font-semibold">Session complete</h2>
                     <p className="text-muted-foreground">
-                      {Object.values(results).filter((r) => r.status === 'completed').length}{' '}
-                      completed,{' '}
-                      {Object.values(results).filter((r) => r.status === 'skipped').length} skipped
+                      {countOf(results, 'completed')} completed, {countOf(results, 'skipped')}{' '}
+                      skipped
                     </p>
                   </div>
                   {nextBlock ? (
                     <div className="flex flex-wrap justify-center gap-3">
                       <Button size="lg" onClick={() => endSession(nextBlock.id)}>
-                        <SkipForwardIcon /> Next block: {nextBlock.name}
+                        <SkipForwardIcon /> Next: {nextBlock.name}
                       </Button>
                       <Button size="lg" variant="secondary" onClick={() => endSession(day.id)}>
                         Practice again
@@ -750,7 +874,11 @@ export function PracticeScreen({
                 </>
               ) : !day ? (
                 <p className="text-lg text-muted-foreground">
-                  Rest day. Pick a day above to practice anyway.
+                  {doneDays.length > 0
+                    ? "Today's practice is done. Pick a day above to keep going."
+                    : blocks.length > 0
+                      ? 'Pick a day above to practice.'
+                      : 'Rest day. Pick a day above to practice anyway.'}
                 </p>
               ) : !slot || !picked ? (
                 <p className="text-lg text-muted-foreground">{day.name} has no exercises yet.</p>
@@ -765,6 +893,7 @@ export function PracticeScreen({
                         {instrumentName(instruments, picked.instrumentId)}
                       </span>
                     )}
+                    {swapButton(index, slot, 'ml-2 align-middle')}
                   </span>
                   {slot.song && songInstrumentId !== null && (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -1020,7 +1149,7 @@ export function PracticeScreen({
                         {s.song && (
                           <span className="inline-flex items-center gap-2">
                             <MusicIcon className="size-4 shrink-0 text-signal" aria-hidden />
-                            Song
+                            {swaps[i] ? chosen.name : 'Song'}
                           </span>
                         )}
                         {!s.song &&
@@ -1051,6 +1180,7 @@ export function PracticeScreen({
                       <span className="shrink-0 font-mono text-[13px] font-normal text-muted-foreground">
                         {formatMaybeDuration(chosen.allocatedSeconds)}
                       </span>
+                      {swapButton(i, s, '-my-1')}
                     </li>
                   )
                 })}
@@ -1066,29 +1196,93 @@ export function PracticeScreen({
         )}
       </div>
 
-      <AlertDialog open={confirmEnd} onOpenChange={setConfirmEnd}>
+      <AlertDialog
+        open={confirmEnd || askRecord}
+        onOpenChange={(open) => {
+          if (open) return
+          setConfirmEnd(false)
+          setAskRecord(false) // a completed session is already recorded
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>End this session?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {mostlyUndoneNow ? 'Record this session?' : 'End this session?'}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Exercises already done stay logged.{' '}
-              {phase === 'running' && "The one in progress won't be."}
+              {mostlyUndoneNow ? (
+                <>
+                  You completed {countOf(results, 'completed')} of {day?.slots.length} exercises.
+                  Not recording it deletes the session for good.
+                </>
+              ) : Object.keys(results).length === 0 ? (
+                "Nothing's done yet, so it won't be recorded."
+              ) : (
+                <>
+                  Exercises already done stay logged.{' '}
+                  {phase === 'running' && "The one in progress won't be."}
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep going</AlertDialogCancel>
+            {!askRecord && <AlertDialogCancel>Keep going</AlertDialogCancel>}
+            {mostlyUndoneNow && (
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => {
+                  setConfirmEnd(false)
+                  endSession(undefined, true)
+                }}
+              >
+                Don&apos;t record
+              </AlertDialogAction>
+            )}
             <AlertDialogAction
-              variant="destructive"
+              variant={mostlyUndoneNow ? 'default' : 'destructive'}
               onClick={() => {
                 setConfirmEnd(false)
-                endSession()
+                if (askRecord) setAskRecord(false)
+                else endSession()
               }}
             >
-              End session
+              {mostlyUndoneNow ? 'Record' : 'End session'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+/** One of today's days in the header: practiced (checked) or suggested. Click to queue it. */
+function DayChip({
+  day,
+  done = false,
+  current,
+  locked,
+  onChoose
+}: {
+  day: Day
+  done?: boolean
+  current: boolean
+  /** A session is running */
+  locked: boolean
+  onChoose: (id: number) => void
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={() => onChoose(day.id)}
+      title={done ? `${day.name}: practiced today` : locked ? day.name : `Practice ${day.name}`}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 transition-colors enabled:hover:bg-muted disabled:cursor-default',
+        current && 'bg-muted font-semibold text-foreground'
+      )}
+    >
+      {done && <CheckIcon className="size-3.5 text-signal" aria-hidden />}
+      {day.name}
+    </button>
   )
 }

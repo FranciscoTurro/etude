@@ -9,10 +9,15 @@ import {
   deleteExercise,
   duplicateExercise,
   listExercises,
-  listInstruments,
   patchExercise,
   updateExercise
 } from './db/exercises'
+import {
+  createInstrument,
+  deleteInstrument,
+  listInstruments,
+  renameInstrument
+} from './db/instruments'
 import { deleteDay, listDays, saveDay } from './db/days'
 import type { ExerciseInput, ExercisePatch } from '../shared/exercise'
 import type { DayInput } from '../shared/day'
@@ -23,6 +28,7 @@ import { SETTING, isTheme, type Theme } from '../shared/settings'
 import {
   abandonOpenSessions,
   dayIdsDoneToday,
+  discardSession,
   finishSession,
   logExercise,
   startSession,
@@ -40,6 +46,9 @@ import {
 
 export function registerIpc(): void {
   ipcMain.handle('instruments:list', () => listInstruments())
+  ipcMain.handle('instruments:create', (_, name: string) => createInstrument(name))
+  ipcMain.handle('instruments:rename', (_, id: number, name: string) => renameInstrument(id, name))
+  ipcMain.handle('instruments:delete', (_, id: number) => deleteInstrument(id))
   ipcMain.handle('exercises:list', () => listExercises())
   ipcMain.handle('exercises:create', (_, input: ExerciseInput) => createExercise(input))
   ipcMain.handle('exercises:update', (_, id: number, input: ExerciseInput) =>
@@ -72,7 +81,10 @@ export function registerIpc(): void {
   ipcMain.handle('sessions:undoLog', (_, logId: number) => undoLog(logId))
   ipcMain.handle('sessions:doneToday', () => dayIdsDoneToday())
   ipcMain.handle('sessions:finish', (_, sessionId: number) => finishSession(sessionId))
-  ipcMain.handle('sessions:setActive', (_, sessionId: number | null) => setActiveSession(sessionId))
+  ipcMain.handle('sessions:discard', (_, sessionId: number) => discardSession(sessionId))
+  ipcMain.handle('sessions:setActive', (_, sessionId: number | null, askToRecord: boolean) =>
+    setActiveSession(sessionId, askToRecord)
+  )
 
   ipcMain.handle('history:sessions', () => listSessionSummaries())
   ipcMain.handle('history:session', (_, id: number) => getSession(id))

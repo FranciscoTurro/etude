@@ -1,8 +1,8 @@
 import { getDb } from './db/index'
 import { listDays } from './db/days'
 import { getWeekSchedule } from './db/week'
-import { listInstruments } from './db/exercises'
-import { WEEKDAY_LABELS, weekdayOf, type WeekScheduleEntry } from '../shared/week'
+import { listInstruments } from './db/instruments'
+import { WEEKDAY_LABELS, type WeekScheduleEntry } from '../shared/week'
 import { instrumentName, type Instrument } from '../shared/instrument'
 import { formatDuration } from '../shared/exercise'
 import { SONG_PLAYING_ID } from '../shared/session'
@@ -32,8 +32,9 @@ export function practiceSummary(now = new Date()): string {
     '',
     'This is my current practice routine and how the last 4 weeks of it went. Times are how ' +
       'long I play each exercise; BPM is the tempo I practice it at. I play ' +
-      `${instruments.map((i) => i.name.toLowerCase()).join(' and ')}, and a day can have ` +
-      'several shorter practice blocks.',
+      `${new Intl.ListFormat('en').format(instruments.map((i) => i.name.toLowerCase()))}, and a day ` +
+      'can have several shorter practice blocks. The week is a suggestion: I sometimes play ' +
+      'a different block, or swap an exercise for another.',
     '',
     ...trimBlank(weekSection(days, week, instruments)),
     '',
@@ -50,7 +51,7 @@ const trimBlank = (lines: string[]): string[] => {
 // ---- the week ----
 
 function weekSection(days: Day[], week: WeekScheduleEntry[], instruments: Instrument[]): string[] {
-  const out = ['## My week', '']
+  const out = ['## My week (suggested)', '']
   const byId = new Map(days.map((d) => [d.id, d]))
   const length = (day: Day): string =>
     `${minutes(day.totalSeconds)}${day.slots.some((s) => s.song) ? ' + a song' : ''}`
@@ -143,7 +144,6 @@ function recentSection(
   const today = addDays(now, 0)
   const from = addDays(today, -(WINDOW_DAYS - 1))
   const fromDate = toLocalDate(from)
-  const todayDate = toLocalDate(today)
 
   const sessions = db
     .prepare(
@@ -180,16 +180,8 @@ function recentSection(
     return out
   }
 
-  // Consistency. Today only counts as scheduled once it's been practiced.
+  // Consistency.
   const practicedDates = new Set(logs.filter((l) => l.status === 'completed').map((l) => l.date))
-  const dayOn = new Map(week.map((w) => [w.weekday, w.dayIds]))
-  let scheduled = 0
-  for (let d = from; d <= today; d = addDays(d, 1)) {
-    const date = toLocalDate(d)
-    if (!dayOn.get(weekdayOf(d))?.length) continue
-    if (date === todayDate && !practicedDates.has(date)) continue
-    scheduled++
-  }
   const avg =
     sessions.reduce((t, s) => t + (Date.parse(s.ended_at) - Date.parse(s.started_at)) / 1000, 0) /
     sessions.length
@@ -202,7 +194,7 @@ function recentSection(
     .filter((t): t is number => t !== undefined)
   const plannedAvg = planned.length ? planned.reduce((a, b) => a + b, 0) / planned.length : null
   out.push(
-    `I practiced on ${practicedDates.size} days out of ${scheduled} planned.`,
+    `I practiced on ${practicedDates.size} of the last ${WINDOW_DAYS} days.`,
     '',
     `A practice block takes me ${minutes(avg)} on average, ${minutes(playedAvg)} of it actually playing ` +
       '(the rest is breaks between exercises).' +

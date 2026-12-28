@@ -14,16 +14,25 @@ import {
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { errorText } from '@/lib/errors'
+import { InstrumentsSection } from './InstrumentsSection'
 import { SummaryDialog } from './SummaryDialog'
+import type { Instrument } from '../../../../shared/instrument'
 
 interface Props {
   open: boolean
+  instruments: Instrument[]
   onOpenChange: (open: boolean) => void
+  onChanged: () => void
 }
 
 const prefersDark = (): boolean => window.matchMedia('(prefers-color-scheme: dark)').matches
 
-export function SettingsDialog({ open, onOpenChange }: Props): React.JSX.Element {
+export function SettingsDialog({
+  open,
+  instruments,
+  onOpenChange,
+  onChanged
+}: Props): React.JSX.Element {
   const [dark, setDark] = useState(prefersDark)
 
   // Reflects the effective theme, including "follow the OS" before it's ever been set.
@@ -85,6 +94,8 @@ export function SettingsDialog({ open, onOpenChange }: Props): React.JSX.Element
             />
           </Row>
         </div>
+
+        <InstrumentsSection instruments={instruments} onChanged={onChanged} />
 
         <div className="flex flex-col gap-2 border-t pt-3">
           <div className="flex flex-col">

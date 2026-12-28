@@ -1,5 +1,4 @@
 import { getDb } from './index'
-import type { Instrument } from '../../shared/instrument'
 import {
   validateExerciseInput,
   type Exercise,
@@ -118,8 +117,4 @@ export function daysUsingExercise(id: number): string[] {
 export function deleteExercise(id: number): void {
   const { changes } = getDb().prepare('DELETE FROM Exercise WHERE id = ?').run(id)
   if (!changes) throw new Error(`Exercise ${id} not found`)
-}
-
-export function listInstruments(): Instrument[] {
-  return getDb().prepare('SELECT id, name FROM Instrument ORDER BY id').all() as Instrument[]
 }

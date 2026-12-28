@@ -42,7 +42,7 @@ export function WeekPanel({ week, days, onChanged }: Props): React.JSX.Element {
           <span className="text-sm text-muted-foreground">Create a day to schedule it.</span>
         ) : (
           <span className="text-sm text-muted-foreground">
-            Each day on a weekday is a practice block, played in order.
+            What Practice suggests each weekday, in order. You can always play something else.
           </span>
         )}
       </header>

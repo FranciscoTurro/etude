@@ -166,12 +166,14 @@ export function getStats(now = new Date()): Stats {
     name: string
   }[]
   const byInstrument = instruments.map((i) => ({ name: i.name, practiceSeconds: 0, completed: 0 }))
+  const removed = { name: 'Removed instruments', practiceSeconds: 0, completed: 0 }
   for (const l of logs) {
-    const i = instruments.findIndex((x) => x.id === l.instrument_id)
-    if (i === -1 || l.status !== 'completed') continue
-    byInstrument[i].practiceSeconds += l.seconds_allocated ?? 0
-    byInstrument[i].completed++
+    if (l.instrument_id === null || l.status !== 'completed') continue
+    const row = byInstrument[instruments.findIndex((x) => x.id === l.instrument_id)] ?? removed
+    row.practiceSeconds += l.seconds_allocated ?? 0
+    row.completed++
   }
+  if (removed.completed > 0) byInstrument.push(removed)
 
   const dayCounts = new Map<string, number>()
   for (const s of sessions) dayCounts.set(s.day_name, (dayCounts.get(s.day_name) ?? 0) + 1)

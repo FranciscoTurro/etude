@@ -18,3 +18,10 @@ export interface ExerciseLogInput {
   /** Allocated time; for songs, the seconds actually played (null if none/unknown). */
   secondsAllocated: number | null
 }
+
+/** Ending a session with less than this share of it completed asks whether to record it. */
+const RECORD_SHARE = 0.5
+
+/** With nothing logged there's nothing to ask: the session is dropped anyway. */
+export const shouldAskToRecord = (completed: number, skipped: number, total: number): boolean =>
+  completed + skipped > 0 && completed < total * RECORD_SHARE

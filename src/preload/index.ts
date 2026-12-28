@@ -11,7 +11,12 @@ import type { Stats } from '../shared/stats'
 // Custom APIs for renderer
 const api = {
   instruments: {
-    list: (): Promise<Instrument[]> => ipcRenderer.invoke('instruments:list')
+    list: (): Promise<Instrument[]> => ipcRenderer.invoke('instruments:list'),
+    create: (name: string): Promise<void> => ipcRenderer.invoke('instruments:create', name),
+    rename: (id: number, name: string): Promise<void> =>
+      ipcRenderer.invoke('instruments:rename', id, name),
+    /** Rejects if exercises still use it. */
+    delete: (id: number): Promise<void> => ipcRenderer.invoke('instruments:delete', id)
   },
   exercises: {
     list: (): Promise<Exercise[]> => ipcRenderer.invoke('exercises:list'),
@@ -53,11 +58,14 @@ const api = {
     /** Takes back the session's latest log and reopens the session. */
     undoLog: (logId: number): Promise<void> => ipcRenderer.invoke('sessions:undoLog', logId),
     finish: (sessionId: number): Promise<void> => ipcRenderer.invoke('sessions:finish', sessionId),
-    /** Days (blocks) already practiced today. */
+    /** Deletes a session and everything logged in it. */
+    discard: (sessionId: number): Promise<void> =>
+      ipcRenderer.invoke('sessions:discard', sessionId),
+    /** Days practiced today, one entry per session, in order. */
     doneToday: (): Promise<number[]> => ipcRenderer.invoke('sessions:doneToday'),
     /** Tells main which session is running, so closing the window can ask first. */
-    setActive: (sessionId: number | null): Promise<void> =>
-      ipcRenderer.invoke('sessions:setActive', sessionId)
+    setActive: (sessionId: number | null, askToRecord: boolean): Promise<void> =>
+      ipcRenderer.invoke('sessions:setActive', sessionId, askToRecord)
   },
   history: {
     /** Every session, newest first, without logs. */

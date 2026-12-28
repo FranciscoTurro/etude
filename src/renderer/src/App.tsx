@@ -80,11 +80,17 @@ function App(): React.JSX.Element {
         </Button>
       </nav>
 
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsDialog
+        open={settingsOpen}
+        instruments={instruments}
+        onOpenChange={setSettingsOpen}
+        onChanged={refresh}
+      />
 
       {/* Practice stays mounted so a running session survives a trip to the library. */}
       <main className={cn('min-h-0 flex-1 overflow-y-auto', tab !== 'practice' && 'hidden')}>
         <PracticeScreen
+          exercises={exercises}
           days={days}
           week={week}
           instruments={instruments}

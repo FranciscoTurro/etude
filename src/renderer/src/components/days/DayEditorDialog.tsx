@@ -391,8 +391,8 @@ function DayEditor({
                                 </span>
                               </div>
                               <span className="text-xs text-muted-foreground">
-                                Any song, on either instrument: the least recently played one comes
-                                up first
+                                Any song, on any instrument: the least recently played one comes up
+                                first
                               </span>
                             </>
                           )}

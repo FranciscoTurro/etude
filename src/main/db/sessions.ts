@@ -60,21 +60,38 @@ export function undoLog(logId: number): void {
 }
 
 /**
- * Days (blocks) already practiced today: a finished session with something logged.
- * Practice uses it to queue the next block of the day.
+ * Days practiced today, in order, one entry per finished session with something logged
+ * (so a day played twice is there twice). Practice uses it to suggest what's next.
  */
 export function dayIdsDoneToday(): number[] {
   return getDb()
     .prepare(
-      `SELECT DISTINCT day_id FROM PracticeSession s
+      `SELECT day_id FROM PracticeSession s
        WHERE date = ? AND day_id IS NOT NULL AND finished_at IS NOT NULL
-         AND EXISTS (SELECT 1 FROM ExerciseLog l WHERE l.session_id = s.id)`
+         AND EXISTS (SELECT 1 FROM ExerciseLog l WHERE l.session_id = s.id)
+       ORDER BY started_at, id`
     )
     .pluck()
     .all(toLocalDate()) as number[]
 }
 
+/** Deletes a session and its logs (the user chose not to record it). */
+export function discardSession(sessionId: number): void {
+  getDb().prepare('DELETE FROM PracticeSession WHERE id = ?').run(sessionId)
+}
+
+/** A session that ends with nothing logged never happened, as far as history goes. */
+function dropIfEmpty(sessionId: number): void {
+  getDb()
+    .prepare(
+      `DELETE FROM PracticeSession
+       WHERE id = ? AND NOT EXISTS (SELECT 1 FROM ExerciseLog WHERE session_id = PracticeSession.id)`
+    )
+    .run(sessionId)
+}
+
 export function finishSession(sessionId: number): void {
+  dropIfEmpty(sessionId)
   getDb()
     .prepare(
       `UPDATE PracticeSession SET finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -85,15 +102,14 @@ export function finishSession(sessionId: number): void {
 
 /**
  * Ends a session that was abandoned (app closed mid-run): it ends at its last log,
- * so the time after that isn't counted. With no logs it ends where it started.
+ * so the time after that isn't counted. With no logs it's dropped.
  */
 export function abandonSession(sessionId: number): void {
+  dropIfEmpty(sessionId)
   getDb()
     .prepare(
       `UPDATE PracticeSession
-       SET finished_at = COALESCE(
-         (SELECT MAX(logged_at) FROM ExerciseLog WHERE session_id = PracticeSession.id),
-         started_at)
+       SET finished_at = (SELECT MAX(logged_at) FROM ExerciseLog WHERE session_id = PracticeSession.id)
        WHERE id = ? AND finished_at IS NULL`
     )
     .run(sessionId)

@@ -4,6 +4,7 @@ import { dropAttachment } from './002_drop_attachment'
 import { songs } from './003_songs'
 import { songSlotSkips } from './004_song_slot_skips'
 import { instrumentsAndBlocks } from './005_instruments_and_blocks'
+import { dropEmptySessions } from './006_drop_empty_sessions'
 
 export interface Migration {
   /** Target PRAGMA user_version after this migration runs. Must be sequential, starting at 1. */
@@ -23,7 +24,8 @@ export const migrations: Migration[] = [
   dropAttachment,
   songs,
   songSlotSkips,
-  instrumentsAndBlocks
+  instrumentsAndBlocks,
+  dropEmptySessions
 ]
 
 export const LATEST_SCHEMA_VERSION = migrations.length

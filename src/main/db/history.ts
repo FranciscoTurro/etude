@@ -26,12 +26,16 @@ function toSummary(s: SessionRow): SessionSummary {
   }
 }
 
-/** Every session, newest first, without logs (for the session picker). */
+/**
+ * Every session, newest first, without logs (for the session picker). One with nothing
+ * logged yet (just started) isn't history.
+ */
 export function listSessionSummaries(): SessionSummary[] {
   return (
     getDb()
       .prepare(
-        `SELECT id, date, day_name, started_at, finished_at FROM PracticeSession
+        `SELECT id, date, day_name, started_at, finished_at FROM PracticeSession s
+         WHERE EXISTS (SELECT 1 FROM ExerciseLog l WHERE l.session_id = s.id)
          ORDER BY started_at DESC, id DESC`
       )
       .all() as SessionRow[]

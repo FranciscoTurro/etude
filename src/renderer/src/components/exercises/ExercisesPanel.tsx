@@ -52,7 +52,11 @@ export function ExercisesPanel({
 }: Props): React.JSX.Element {
   const noun = kind === 'song' ? 'song' : 'exercise'
   const [query, setQuery] = useState('')
-  const [instrument, setInstrument] = useState<string>(ALL)
+  const [chosenInstrument, setInstrument] = useState<string>(ALL)
+  // The one being filtered by may have been deleted since.
+  const instrument = instruments.some((i) => String(i.id) === chosenInstrument)
+    ? chosenInstrument
+    : ALL
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return (exercises ?? []).filter(

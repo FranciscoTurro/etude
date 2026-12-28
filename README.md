@@ -21,6 +21,8 @@ It logs every session, so you can also see whether the tempos are going up. Ever
 - **Metronome.** It clicks at the exercise's BPM, with its own volume and on/off switch right under the clock. Pausing silences it too.
 - **Tempo logging.** Nudge the BPM mid-exercise and that's the tempo that gets logged.
 - **Notes per exercise.** Your observations for the current exercise stay on screen while you play.
+- **Swap on the spot.** Change any exercise for another one for the same instrument, or for a song. It's just for that session: the saved day stays as it was.
+- **False starts don't count.** End a session with less than half of it done and it asks whether to record it.
 - **Dark mode**, for the late sessions.
 
 <img src="docs/screenshots/practice-dark.png" alt="The practice screen in dark mode" />
@@ -31,8 +33,8 @@ It logs every session, so you can also see whether the tempos are going up. Ever
 - **Days.** A day is an ordered list of slots, built by dragging things around.
 - **Alternatives.** Put several exercises in one slot and it comes up with the one you've done least recently.
 - **Song slots.** A song slot rotates through every song you have, so new ones join automatically. You can also search for a specific one.
-- **Instruments.** Every exercise is for guitar or bass, and a day can mix them. Songs go with either: when one comes up you pick what you're playing it on, and that's what gets logged.
-- **Week.** Assign one or more days to each weekday as practice blocks (say, a morning and an evening one). The next block you haven't played today is waiting when you open the app.
+- **Instruments.** Every exercise is for one instrument, and a day can mix them. It starts with guitar and bass; add, rename or remove them in Settings. Songs go with any: when one comes up you pick what you're playing it on, and that's what gets logged.
+- **Week.** Assign one or more days to each weekday (say, a morning and an evening one). They're suggestions: the next one is waiting when you open the app, but you can play any other day instead, and the history only shows what you played.
 - **Not in use.** Exercises that aren't on any day in your week get tagged, so you can spot what's fallen out of the routine.
 
 ![The library, with the week schedule and practice days](docs/screenshots/library.png)

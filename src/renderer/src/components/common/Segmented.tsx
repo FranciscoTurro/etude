@@ -32,7 +32,11 @@ export function Segmented<T extends string>({
     <div
       role={tabs ? 'tablist' : 'group'}
       aria-label={label}
-      className={cn('inline-flex shrink-0 gap-1 rounded-full bg-muted p-1', className)}
+      className={cn(
+        tabs ? 'shrink-0' : 'flex-wrap',
+        'inline-flex max-w-full gap-1 rounded-3xl bg-muted p-1',
+        className
+      )}
     >
       {options.map((o) => {
         const on = o.value === value
