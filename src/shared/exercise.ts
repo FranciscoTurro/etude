@@ -32,6 +32,11 @@ export interface ExercisePatch {
   bpm?: number | null
 }
 
+export const MAX_BPM = 400
+export const isValidBpm = (bpm: number): boolean =>
+  Number.isInteger(bpm) && bpm > 0 && bpm <= MAX_BPM
+export const INVALID_BPM = `BPM must be a whole number between 1 and ${MAX_BPM}`
+
 export type ExerciseInputErrors = Partial<Record<keyof ExerciseInput, string>>
 
 /** Shared by the form (for messages) and the main process (as the real gate). */
@@ -48,9 +53,7 @@ export function validateExerciseInput(input: ExerciseInput): ExerciseInputErrors
     errors.instrumentId = 'Pick an instrument'
   }
   if (!input.name.trim()) errors.name = 'Name is required'
-  if (input.bpm !== null && (!Number.isInteger(input.bpm) || input.bpm <= 0 || input.bpm > 400)) {
-    errors.bpm = 'BPM must be a whole number between 1 and 400'
-  }
+  if (input.bpm !== null && !isValidBpm(input.bpm)) errors.bpm = INVALID_BPM
   if (input.kind === 'song') {
     if (input.allocatedSeconds !== null) errors.allocatedSeconds = 'Songs have no allocated time'
   } else if (

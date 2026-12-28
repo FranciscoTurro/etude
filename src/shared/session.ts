@@ -17,6 +17,8 @@ export interface ExerciseLogInput {
   bpm: number | null
   /** Allocated time; for songs, the seconds actually played (null if none/unknown). */
   secondsAllocated: number | null
+  /** It was the day's last one: the session is finished along with it. */
+  finishesSession: boolean
 }
 
 /** Ending a session with less than this share of it completed asks whether to record it. */

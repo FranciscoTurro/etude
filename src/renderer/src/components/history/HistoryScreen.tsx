@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from 'cn'
 import type { BpmPoint, GraphableExercise } from '../../../../shared/history'
+import { addDays } from '../../../../shared/dates'
 import type { ExerciseKind } from '../../../../shared/exercise'
 import { Segmented } from '@/components/common/Segmented'
 import { BpmChart } from './BpmChart'
@@ -9,7 +10,6 @@ import { ExerciseList } from './ExerciseList'
 import { StatsView } from './StatsView'
 import { DayView } from './DayView'
 
-const DAY_MS = 24 * 60 * 60 * 1000
 const RANGES = [
   { key: '30d', label: '30d', days: 30 },
   { key: '90d', label: '90d', days: 90 },
@@ -136,10 +136,7 @@ function ProgressSection({
 
   const from = useMemo(() => {
     const days = RANGES.find((r) => r.key === range)!.days
-    if (days === null) return null
-    const d = new Date()
-    d.setHours(0, 0, 0, 0)
-    return d.getTime() - days * DAY_MS
+    return days === null ? null : addDays(new Date(), -days).getTime()
   }, [range])
   const shown = useMemo(
     () => (points ?? []).filter((p) => from === null || parseLocalDate(p.date).getTime() >= from),

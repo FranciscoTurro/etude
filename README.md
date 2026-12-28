@@ -89,7 +89,7 @@ npm run build:unpack  # no installer, just a runnable folder in dist/
 
 `build:mac` and `build:linux` exist too, but I only use and test it on Windows, so expect some rough edges there. The Windows build isn't code signed, so SmartScreen may warn you the first time you run it.
 
-Run `npm run typecheck` to check types and `npm run format` to format the code.
+Run `npm run typecheck` to check types and `npm run format` to format the code. `npm test` builds the app and clicks through it with a temporary database, so your own data isn't touched. A few app windows open while it runs.
 
 ## Your data
 

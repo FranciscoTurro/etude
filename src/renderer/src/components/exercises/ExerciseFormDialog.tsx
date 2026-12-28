@@ -14,6 +14,7 @@ import { errorText } from '@/lib/errors'
 import { Segmented } from '@/components/common/Segmented'
 import type { Instrument } from '../../../../shared/instrument'
 import {
+  MAX_BPM,
   validateExerciseInput,
   type Exercise,
   type ExerciseInput,
@@ -168,7 +169,7 @@ function ExerciseForm({
             id="ex-bpm"
             type="number"
             min={1}
-            max={400}
+            max={MAX_BPM}
             placeholder="None"
             value={bpm}
             onChange={(e) => setBpm(e.target.value)}

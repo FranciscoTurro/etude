@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import { errorText } from '@/lib/errors'
-import type { Exercise, ExercisePatch } from '../../../../shared/exercise'
+import {
+  INVALID_BPM,
+  MAX_BPM,
+  isValidBpm,
+  type Exercise,
+  type ExercisePatch
+} from '../../../../shared/exercise'
 import type { SlotExercise } from '../../../../shared/day'
 
 interface Props {
@@ -92,8 +98,8 @@ function Editor({
     const t = bpmDraft.trim()
     if (t === shownBpm) return setBpmDraft(null)
     const n = Number(t)
-    if (t !== '' && (!Number.isInteger(n) || n <= 0 || n > 400)) {
-      setSave({ kind: 'error', text: 'BPM must be a whole number between 1 and 400' })
+    if (t !== '' && !isValidBpm(n)) {
+      setSave({ kind: 'error', text: INVALID_BPM })
       return
     }
     if (await send({ bpm: t === '' ? null : n })) setBpmDraft(null)
@@ -121,7 +127,7 @@ function Editor({
           <input
             type="number"
             min={1}
-            max={400}
+            max={MAX_BPM}
             placeholder="None"
             value={bpmDraft ?? shownBpm}
             onChange={(e) => setBpmDraft(e.target.value)}

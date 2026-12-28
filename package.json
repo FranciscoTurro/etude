@@ -1,6 +1,6 @@
 {
   "name": "etude",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Practice helper",
   "main": "./out/main/index.js",
   "author": "github.com/FranciscoTurro",
@@ -10,6 +10,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "test": "electron-vite build && node --test --test-timeout=90000 \"tests/*.test.mjs\"",
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",

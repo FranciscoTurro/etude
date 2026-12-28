@@ -1,4 +1,5 @@
 import { getDb } from './index'
+import { INVALID_BPM, isValidBpm } from '../../shared/exercise'
 import type { ExerciseLogInput } from '../../shared/session'
 import { toLocalDate } from '../../shared/dates'
 
@@ -14,27 +15,35 @@ export function startSession(dayId: number): number {
   return Number(lastInsertRowid)
 }
 
-/** Resolves to the new log's id (for undo). */
+/**
+ * Resolves to the new log's id (for undo). The log and finishing the session go together:
+ * if either fails nothing is saved, so trying again can't log it twice.
+ */
 export function logExercise(input: ExerciseLogInput): number {
   if (input.status !== 'completed' && input.status !== 'skipped') {
     throw new Error(`Invalid status: ${input.status}`)
   }
-  const { lastInsertRowid } = getDb()
-    .prepare(
-      `INSERT INTO ExerciseLog
-         (session_id, exercise_id, exercise_name, instrument_id, status, bpm, seconds_allocated)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
-      input.sessionId,
-      input.exerciseId,
-      input.exerciseName,
-      input.instrumentId,
-      input.status,
-      input.bpm,
-      input.secondsAllocated
-    )
-  return Number(lastInsertRowid)
+  if (input.bpm !== null && !isValidBpm(input.bpm)) throw new Error(INVALID_BPM)
+  const db = getDb()
+  return db.transaction(() => {
+    const { lastInsertRowid } = db
+      .prepare(
+        `INSERT INTO ExerciseLog
+           (session_id, exercise_id, exercise_name, instrument_id, status, bpm, seconds_allocated)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.sessionId,
+        input.exerciseId,
+        input.exerciseName,
+        input.instrumentId,
+        input.status,
+        input.bpm,
+        input.secondsAllocated
+      )
+    if (input.finishesSession) finishSession(input.sessionId)
+    return Number(lastInsertRowid)
+  })()
 }
 
 /**
